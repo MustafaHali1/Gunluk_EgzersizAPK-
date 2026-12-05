@@ -56,6 +56,12 @@ final rutinUyeleriSaglayici = StreamProvider.family<List<GrupUyesiModeli>, Strin
   return servis.uyeleriDinle(rutinId);
 });
 
+/// Tek bir rutinin tüm izin, görev ve yarış değişikliklerini canlı dinleyen sağlayıcı
+final tekRutinSaglayici = StreamProvider.family<TopluRutinModeli?, String>((ref, rutinId) {
+  final servis = ref.watch(firestoreGrupServisiSaglayici);
+  return servis.tekRutinDinle(rutinId);
+});
+
 /// Toplu rutin işlemlerini yöneten ana kontrolcü sınıfı
 final topluRutinKontrolcusuSaglayici = Provider<TopluRutinKontrolcusu>((ref) {
   return TopluRutinKontrolcusu(ref);

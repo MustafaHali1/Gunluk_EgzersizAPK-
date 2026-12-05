@@ -1,5 +1,6 @@
 // lib/ozellikler/toplu_rutinler/veri/gorsel_sikistirma_servisi.dart
 
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
@@ -45,5 +46,16 @@ class GorselSikistirmaServisi {
     } catch (_) {
       return hamBaytlar;
     }
+  }
+
+  /// Supabase yüklemesi başarısız olursa fotoğrafın kaybolmaması için
+  /// 320px / %60 JPEG (~15-20 KB) base64 veri URI'si üretir.
+  static Future<String> base64VeriUriUret(Uint8List baytlar) async {
+    final kucukBaytlar = await fotografiSikistir(
+      baytlar,
+      maxGenislik: 320,
+      kalite: 60,
+    );
+    return 'data:image/jpeg;base64,${base64Encode(kucukBaytlar)}';
   }
 }

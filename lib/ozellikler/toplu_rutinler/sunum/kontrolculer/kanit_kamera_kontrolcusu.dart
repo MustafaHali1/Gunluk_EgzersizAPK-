@@ -234,7 +234,10 @@ class KanitKameraKontrolcusu extends Notifier<KanitKameraDurumu> {
       ]);
 
       final aiSonucu = sonuclar[0] as YapayZekaDogrulamaSonucu;
-      final fotoUrl = sonuclar[1] as String;
+      String fotoUrl = sonuclar[1] as String;
+      if (fotoUrl.isEmpty) {
+        fotoUrl = await GorselSikistirmaServisi.base64VeriUriUret(sikistirilmisBaytlar);
+      }
 
       // Eğer AI reddettiyse kullanıcıyı kilitleme -> 3. Yol (Sosyal Onay) seçeneği sun!
       if (!aiSonucu.onaylandiMi && !aiSonucu.sosyalFallbackMi) {
@@ -294,6 +297,9 @@ class KanitKameraKontrolcusu extends Notifier<KanitKameraDurumu> {
               kullaniciId: kullaniciId,
             )
             .catchError((_) => '');
+        if (fotoUrl.isEmpty) {
+          fotoUrl = await GorselSikistirmaServisi.base64VeriUriUret(state.sonCekilenBaytlar!);
+        }
       }
 
       await _kanitiKaydetVeTamamla(

@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../cekirdek/bilesenler/guvenli_onay_dialogu.dart';
 import '../../../../cekirdek/tema/uygulama_renkleri.dart';
 import '../../alan/rutin_hareketi_modeli.dart';
 import '../../alan/toplu_rutin_modeli.dart';
@@ -213,47 +214,31 @@ class _RutinAyarlariEkraniState extends ConsumerState<RutinAyarlariEkrani> {
     );
   }
 
-  void _rutindenAyrilOnay() {
-    final kartZemin = UygulamaRenkleri.kartZemini(context);
-    final metinBirincil = UygulamaRenkleri.metinBirincil(context);
-    final metinIkincil = UygulamaRenkleri.metinIkincil(context);
-    final tehlike = UygulamaRenkleri.tehlikeRengi(context);
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: kartZemin,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Rutinden Ayrıl?', style: TextStyle(color: metinBirincil, fontWeight: FontWeight.bold)),
-        content: Text(
-          '"${_aktifRutin.baslik}" rutininden ayrılmak istediğine emin misin?',
-          style: TextStyle(color: metinIkincil),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('İptal', style: TextStyle(color: metinIkincil)),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              Navigator.pop(context);
-              Navigator.pop(context);
-              await ref.read(topluRutinKontrolcusuSaglayici).rutindenAyril(_aktifRutin.id);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: tehlike,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Ayrıl'),
-          ),
-        ],
-      ),
+  Future<void> _rutindenAyrilOnay() async {
+    final onaylandi = await GuvenliOnayDialogu.ciftOnayIste(
+      context,
+      ilkBaslik: 'Rutinden Ayrıl',
+      ilkMesaj: '"${_aktifRutin.baslik}" rutininden ayrılmak istediğine emin misin?',
+      ikinciBaslik: 'Son Onay: Rutinden Ayrılma',
+      ikinciMesaj: 'Ayrılırsan bu rutindeki mevcut serin ve yarış puanın sıfırlanacaktır. Onaylıyor musun?',
+      ilkOnayMetni: 'Devam Et',
+      sonOnayMetni: 'Rutinden Ayrıl',
     );
+    if (!onaylandi || !mounted) return;
+
+    Navigator.pop(context);
+    Navigator.pop(context);
+    await ref.read(topluRutinKontrolcusuSaglayici).rutindenAyril(_aktifRutin.id);
   }
 
   @override
   Widget build(BuildContext context) {
+    final canliRutin = ref.watch(tekRutinSaglayici(_aktifRutin.id)).value;
+    if (canliRutin != null) {
+      _aktifRutin = canliRutin;
+      _yalnizcaYoneticiHareket = canliRutin.yalnizcaYoneticiHareketEkleyebilir;
+    }
+
     final uyelerAsync = ref.watch(rutinUyeleriSaglayici(_aktifRutin.id));
     final uid = ref.watch(mevcutKullaniciIdSaglayici).value ?? '';
     final yoneticiMi = _aktifRutin.yoneticiIdleri.contains(uid) ||
@@ -504,6 +489,14 @@ class _RutinAyarlariEkraniState extends ConsumerState<RutinAyarlariEkrani> {
                           icon: Icon(Icons.delete_outline, size: 18, color: tehlike),
                           tooltip: 'Görevi Sil',
                           onPressed: () async {
+                            final onay = await GuvenliOnayDialogu.onayIste(
+                              context,
+                              baslik: 'Görevi Sil',
+                              mesaj: '"${h.baslik}" görevini rutinden kaldırmak istediğine emin misin?',
+                              onayMetni: 'Sil',
+                              tehlikeliMi: true,
+                            );
+                            if (!onay || !mounted) return;
                             final kalanlar = List<RutinHareketiModeli>.from(_aktifRutin.hareketler)
                               ..removeAt(idx);
                             final guncel = _aktifRutin.kopyala(hareketler: kalanlar);
@@ -606,6 +599,17 @@ class _RutinAyarlariEkraniState extends ConsumerState<RutinAyarlariEkrani> {
                               onSelected: (secim) async {
                                 if (secim == 'yonetici_degistir') {
                                   final yeniYoneticiDurumu = !buUyeYoneticiMi;
+                                  final onay = await GuvenliOnayDialogu.onayIste(
+                                    context,
+                                    baslik: yeniYoneticiDurumu ? 'Yönetici Yap' : 'Yöneticiliği Kaldır',
+                                    mesaj: yeniYoneticiDurumu
+                                        ? '@${uye.gorunenAd} kullanıcısına yönetici yetkisi vermek istediğine emin misin?'
+                                        : '@${uye.gorunenAd} kullanıcısının yönetici yetkisini kaldırmak istediğine emin misin?',
+                                    onayMetni: yeniYoneticiDurumu ? 'Yönetici Yap' : 'Yetkiyi Kaldır',
+                                    tehlikeliMi: !yeniYoneticiDurumu,
+                                  );
+                                  if (!onay || !mounted) return;
+
                                   final guncelYoneticiler = List<String>.from(_aktifRutin.yoneticiIdleri);
                                   if (yeniYoneticiDurumu) {
                                     if (!guncelYoneticiler.contains(uye.kullaniciId)) {
@@ -623,6 +627,16 @@ class _RutinAyarlariEkraniState extends ConsumerState<RutinAyarlariEkrani> {
                                         yoneticiYap: yeniYoneticiDurumu,
                                       );
                                 } else if (secim == 'cikar') {
+                                  final onay = await GuvenliOnayDialogu.ciftOnayIste(
+                                    context,
+                                    ilkBaslik: 'Üyeyi Çıkar',
+                                    ilkMesaj: '@${uye.gorunenAd} kullanıcısını bu rutinden çıkarmak istiyor musun?',
+                                    ikinciBaslik: 'Son Onay: Üyeyi Çıkar',
+                                    ikinciMesaj: '@${uye.gorunenAd} rutinden kalıcı olarak çıkarılacak.',
+                                    sonOnayMetni: 'Üyeyi Çıkar',
+                                  );
+                                  if (!onay || !mounted) return;
+
                                   await ref.read(topluRutinKontrolcusuSaglayici).uyeCikar(
                                         _aktifRutin.id,
                                         uye.kullaniciId,

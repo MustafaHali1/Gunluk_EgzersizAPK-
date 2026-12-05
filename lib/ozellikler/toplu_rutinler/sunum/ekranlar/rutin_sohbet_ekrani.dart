@@ -9,6 +9,7 @@ import '../bilesenler/canli_yaris_cubugu.dart';
 import '../bilesenler/sabitlenmis_mesaj_seridi.dart';
 import '../bilesenler/kanit_karti_bileseni.dart';
 import '../bilesenler/sohbet_sistem_karti.dart';
+import '../bilesenler/whatsapp_mesaj_tepki_bulutu.dart';
 import '../bilesenler/yaris_baslatma_dialogu.dart';
 import '../kontrolculer/grup_kontrolcusu.dart';
 import '../kontrolculer/grup_sohbet_kontrolcusu.dart';
@@ -90,74 +91,28 @@ class _RutinSohbetEkraniState extends ConsumerState<RutinSohbetEkrani> {
     });
   }
 
-  void _mesajSecenekleri(GrupMesajModeli mesaj) {
-    final metinBirincil = UygulamaRenkleri.metinBirincil(context);
-    final kartZemin = UygulamaRenkleri.kartZemini(context);
-    final birincil = UygulamaRenkleri.birincil(context);
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: kartZemin,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Hızlı Emoji Tepkileri
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: ['🔥', '👏', '💪', '❤️', '🎉'].map((emoji) {
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(24),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      ref.read(grupSohbetKontrolcusuSaglayici).tepkiVer(
-                            grupId: widget.rutin.id,
-                            mesajId: mesaj.id,
-                            emoji: emoji,
-                          );
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: UygulamaRenkleri.yukseltilmisZemin(context),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Text(emoji, style: const TextStyle(fontSize: 22)),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-            const Divider(height: 1),
-            ListTile(
-              leading: Icon(
-                mesaj.sabitlendiMi ? Icons.push_pin_outlined : Icons.push_pin,
-                color: birincil,
-              ),
-              title: Text(
-                mesaj.sabitlendiMi ? 'Sabitlemeyi Kaldır' : 'Mesajı Başa Sabitle 📌',
-                style: TextStyle(color: metinBirincil, fontWeight: FontWeight.w600),
-              ),
-              onTap: () {
-                Navigator.pop(ctx);
-                if (mesaj.sabitlendiMi) {
-                  ref.read(grupSohbetKontrolcusuSaglayici).mesajSabitlemeKaldir(widget.rutin.id);
-                } else {
-                  ref.read(grupSohbetKontrolcusuSaglayici).mesajSabitle(
-                        rutinId: widget.rutin.id,
-                        mesaj: mesaj,
-                      );
-                }
-              },
-            ),
-          ],
-        ),
-      ),
+  void _mesajSecenekleri(GrupMesajModeli mesaj, Offset dokunmaKonumu) {
+    WhatsappMesajTepkiBulutu.goster(
+      context,
+      mesaj: mesaj,
+      dokunmaKonumu: dokunmaKonumu,
+      onEmojiSecildi: (emoji) {
+        ref.read(grupSohbetKontrolcusuSaglayici).tepkiVer(
+              grupId: widget.rutin.id,
+              mesajId: mesaj.id,
+              emoji: emoji,
+            );
+      },
+      onSabitleDegistir: () {
+        if (mesaj.sabitlendiMi) {
+          ref.read(grupSohbetKontrolcusuSaglayici).mesajSabitlemeKaldir(widget.rutin.id);
+        } else {
+          ref.read(grupSohbetKontrolcusuSaglayici).mesajSabitle(
+                rutinId: widget.rutin.id,
+                mesaj: mesaj,
+              );
+        }
+      },
     );
   }
 
@@ -278,9 +233,8 @@ class _RutinSohbetEkraniState extends ConsumerState<RutinSohbetEkrani> {
 
                     return KeyedSubtree(
                       key: key,
-                      child: InkWell(
-                        onLongPress: () => _mesajSecenekleri(m),
-                        borderRadius: BorderRadius.circular(16),
+                      child: GestureDetector(
+                        onLongPressStart: (detay) => _mesajSecenekleri(m, detay.globalPosition),
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 300),
                           color: vurguluMu ? birincil.withValues(alpha: 0.14) : Colors.transparent,

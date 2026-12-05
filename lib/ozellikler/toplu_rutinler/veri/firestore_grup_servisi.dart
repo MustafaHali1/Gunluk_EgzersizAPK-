@@ -86,6 +86,24 @@ class FirestoreGrupServisi {
     });
   }
 
+  /// Tek bir toplu rutini Firestore'dan gerçek zamanlı (canlı) dinler.
+  /// İzin değişiklikleri çıkıp girmeden anında tüm üyelere yansır.
+  Stream<TopluRutinModeli?> tekRutinDinle(String rutinId) {
+    return _firestore
+        .collection('toplu_rutinler')
+        .doc(rutinId)
+        .snapshots(includeMetadataChanges: true)
+        .map((doc) {
+      if (!doc.exists || doc.data() == null) return _yerelGuncelHarita[rutinId];
+      final rutin = TopluRutinModeli.haritadan(doc.data()!, doc.id);
+      _yerelGuncelHarita[rutinId] = rutin;
+      return rutin;
+    }).handleError((hata, yiginIzi) {
+      MerkeziKaydedici.hataYaz('Tek rutin dinlenirken hata', hata: hata, yiginIzi: yiginIzi);
+      return _yerelGuncelHarita[rutinId];
+    });
+  }
+
   /// Yeni bir toplu rutin oluşturur.
   Future<TopluRutinModeli> rutinOlustur({
     required String baslik,
@@ -602,13 +620,19 @@ class FirestoreGrupServisi {
     await rutinRef.update({'aktifYaris': FieldValue.delete()});
   }
 
-  /// Bir üyenin yönetici yetkisini verir veya alır.
+  /// Bir üyenin yönetici yetkisini verir veya alır (Kurucuya asla dokunulamaz).
   Future<void> uyeYoneticiDurumuDegistir({
     required String rutinId,
     required String uyeId,
     required bool yoneticiYap,
   }) async {
     final rutinRef = _firestore.collection('toplu_rutinler').doc(rutinId);
+    final doc = await rutinRef.get();
+    final kurucuId = doc.data()?['kurucuKullaniciId'] as String?;
+    if (kurucuId != null && kurucuId == uyeId) {
+      return; // Kurucu koruması
+    }
+
     await rutinRef.update({
       'yoneticiIdleri': yoneticiYap
           ? FieldValue.arrayUnion([uyeId])
@@ -680,18 +704,20 @@ class FirestoreGrupServisi {
     return null;
   }
 
-  /// Bir üyeyi rutinden çıkarır (Yönetici yetkisi).
+  /// Bir üyeyi rutinden çıkarır (Yönetici yetkisi, Kurucu asla çıkarılamaz).
   Future<void> uyeCikar(String rutinId, String uyeId) async {
-    await _firestore.collection('toplu_rutinler').doc(rutinId).update({
+    final rutinRef = _firestore.collection('toplu_rutinler').doc(rutinId);
+    final doc = await rutinRef.get();
+    final kurucuId = doc.data()?['kurucuKullaniciId'] as String?;
+    if (kurucuId != null && kurucuId == uyeId) {
+      return; // Kurucu koruması
+    }
+
+    await rutinRef.update({
       'uyeIdleri': FieldValue.arrayRemove([uyeId]),
       'yoneticiIdleri': FieldValue.arrayRemove([uyeId]),
     });
-    await _firestore
-        .collection('toplu_rutinler')
-        .doc(rutinId)
-        .collection('uyeler')
-        .doc(uyeId)
-        .delete();
+    await rutinRef.collection('uyeler').doc(uyeId).delete();
   }
 
   /// Kullanıcının kendi isteğiyle rutinden ayrılması.

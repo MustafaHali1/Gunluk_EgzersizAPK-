@@ -166,6 +166,9 @@ void main() {
       expect(cozulmus, isNotNull);
       expect(cozulmus!.width, 512);
       expect(sikistirilmis.length < hamBaytlar.length, true);
+
+      final veriUri = await GorselSikistirmaServisi.base64VeriUriUret(hamBaytlar);
+      expect(veriUri.startsWith('data:image/jpeg;base64,'), true);
     });
   });
 }

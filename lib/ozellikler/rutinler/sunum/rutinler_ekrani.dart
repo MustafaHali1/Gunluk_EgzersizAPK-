@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../cekirdek/bilesenler/guvenli_onay_dialogu.dart';
 import '../../../cekirdek/veritabani/uygulama_veritabani.dart';
 import '../../../cekirdek/yardimcilar/tarih_yardimcisi.dart';
 import 'rutin_detay_ekrani.dart';
@@ -129,9 +130,19 @@ class RutinlerEkrani extends ConsumerWidget {
                       if (secim == 'duzenle') {
                         await _rutinFormAc(context, rutin: r);
                       } else if (secim == 'sil') {
-                        await ref
-                            .read(rutinKontrolcusuSaglayici.notifier)
-                            .rutinSil(r.id);
+                        final onay = await GuvenliOnayDialogu.ciftOnayIste(
+                          context,
+                          ilkBaslik: 'Rutini Sil',
+                          ilkMesaj: '"${r.ad}" rutinini silmek istediğine emin misin?',
+                          ikinciBaslik: 'Son Onay: Kalıcı Silme',
+                          ikinciMesaj: 'Bu rutine ait tüm görevler ve alarmlar kalıcı olarak silinecek.',
+                          sonOnayMetni: 'Rutini Sil',
+                        );
+                        if (onay && context.mounted) {
+                          await ref
+                              .read(rutinKontrolcusuSaglayici.notifier)
+                              .rutinSil(r.id);
+                        }
                       }
                     },
                     itemBuilder: (_) => const [

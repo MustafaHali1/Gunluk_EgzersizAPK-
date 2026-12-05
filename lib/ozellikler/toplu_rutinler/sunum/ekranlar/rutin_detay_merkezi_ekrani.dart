@@ -74,9 +74,14 @@ class _RutinDetayMerkeziEkraniState extends ConsumerState<RutinDetayMerkeziEkran
 
   @override
   Widget build(BuildContext context) {
-    final seciliRutin = ref.watch(seciliTopluRutinSaglayici);
-    if (seciliRutin != null && seciliRutin.id == _aktifRutin.id) {
-      _aktifRutin = seciliRutin;
+    final canliRutin = ref.watch(tekRutinSaglayici(_aktifRutin.id)).value;
+    if (canliRutin != null) {
+      _aktifRutin = canliRutin;
+    } else {
+      final seciliRutin = ref.watch(seciliTopluRutinSaglayici);
+      if (seciliRutin != null && seciliRutin.id == _aktifRutin.id) {
+        _aktifRutin = seciliRutin;
+      }
     }
 
     // Süresi dolan yarışı otomatik kontrol et ve kupa ödülünü ver
