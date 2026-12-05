@@ -3,15 +3,18 @@
 import 'package:flutter/material.dart';
 import '../../../../cekirdek/tema/uygulama_renkleri.dart';
 import '../../alan/rutin_hareketi_modeli.dart';
+import 'gorev_ekle_duzenle_dialogu.dart';
 
-/// Yeni bir toplu rutin oluşturma veya hazır şablon seçme modal penceresi.
-/// Renkler doğrudan UygulamaRenkleri sınıfından çağrılır (Açık ve Koyu Mod Tam Uyumlu).
+/// Yeni bir toplu rutin oluşturma formu:
+/// 4 hazır şablon, hedef günler (Pzt-Paz), zaman bloğu ve tam görev düzenleme içerir.
 class RutinOlusturmaFormu extends StatefulWidget {
   final Future<void> Function({
     required String baslik,
     required String aciklama,
     required String kategori,
     required List<RutinHareketiModeli> hareketler,
+    required List<String> hedefGunler,
+    required String zamanBlogu,
   }) onKaydet;
 
   const RutinOlusturmaFormu({
@@ -26,6 +29,8 @@ class RutinOlusturmaFormu extends StatefulWidget {
       required String aciklama,
       required String kategori,
       required List<RutinHareketiModeli> hareketler,
+      required List<String> hedefGunler,
+      required String zamanBlogu,
     }) onKaydet,
   }) {
     return showModalBottomSheet(
@@ -44,9 +49,21 @@ class _RutinOlusturmaFormuState extends State<RutinOlusturmaFormu> {
   final _baslikDenetleyici = TextEditingController();
   final _aciklamaDenetleyici = TextEditingController();
   String _secilenKategori = 'Sabah';
+  String _zamanBlogu = 'serbest';
+  List<String> _hedefGunler = ['1', '2', '3', '4', '5', '6', '7'];
   bool _yukleniyor = false;
 
   final List<RutinHareketiModeli> _hareketler = [];
+
+  static const _gunEtiketleri = {
+    '1': 'Pzt',
+    '2': 'Sal',
+    '3': 'Çar',
+    '4': 'Per',
+    '5': 'Cum',
+    '6': 'Cmt',
+    '7': 'Paz',
+  };
 
   @override
   void dispose() {
@@ -55,7 +72,6 @@ class _RutinOlusturmaFormuState extends State<RutinOlusturmaFormu> {
     super.dispose();
   }
 
-  // Hazır Şablonlar
   void _sablonYukle(String sablonAdi) {
     setState(() {
       _hareketler.clear();
@@ -63,14 +79,14 @@ class _RutinOlusturmaFormuState extends State<RutinOlusturmaFormu> {
         _baslikDenetleyici.text = '🌟 Aile Sabah Başlangıcı';
         _aciklamaDenetleyici.text = 'Her sabah güne zinde başlamak için 4 temel adım.';
         _secilenKategori = 'Sabah';
+        _zamanBlogu = 'sabah';
         _hareketler.addAll([
           const RutinHareketiModeli(
             id: 'h1',
             baslik: '2 Bardak Ilık Su İç',
             tur: 'kontrol',
             puan: 10,
-            nesneGerektirirMi: true,
-            beklenenNesneAdi: 'Su Bardağı / Şişe',
+            kanitZorunluMu: false,
             siraIndeksi: 0,
           ),
           const RutinHareketiModeli(
@@ -103,6 +119,7 @@ class _RutinOlusturmaFormuState extends State<RutinOlusturmaFormu> {
         _baslikDenetleyici.text = '🔥 10 Dk Evde Fitness';
         _aciklamaDenetleyici.text = 'Ekipmansız hızlı yağ yakımı ve kuvvet antrenmanı.';
         _secilenKategori = 'Fitness';
+        _zamanBlogu = 'serbest';
         _hareketler.addAll([
           const RutinHareketiModeli(
             id: 'f1',
@@ -141,6 +158,7 @@ class _RutinOlusturmaFormuState extends State<RutinOlusturmaFormu> {
         _baslikDenetleyici.text = '🦴 Masa Başı Omurga Kurtarma';
         _aciklamaDenetleyici.text = 'Boyun, sırt ve bel ağrılarını önleyen günlük mobilite.';
         _secilenKategori = 'Esneme';
+        _zamanBlogu = 'ogle';
         _hareketler.addAll([
           const RutinHareketiModeli(
             id: 'o1',
@@ -167,109 +185,51 @@ class _RutinOlusturmaFormuState extends State<RutinOlusturmaFormu> {
             siraIndeksi: 2,
           ),
         ]);
+      } else if (sablonAdi == 'aksam_detoks') {
+        _baslikDenetleyici.text = '🌙 Akşam Rahatlama & Dijital Detoks';
+        _aciklamaDenetleyici.text = 'Uyku öncesi zihni dinlendirme ve kitap okuma rutini.';
+        _secilenKategori = 'Gece';
+        _zamanBlogu = 'aksam';
+        _hareketler.addAll([
+          const RutinHareketiModeli(
+            id: 'g1',
+            baslik: 'Ekranları Kapat (22:30)',
+            tur: 'kontrol',
+            puan: 10,
+            kanitZorunluMu: false,
+            siraIndeksi: 0,
+          ),
+          const RutinHareketiModeli(
+            id: 'g2',
+            baslik: '5 Dk Diyafram Nefesi',
+            tur: 'sureli',
+            hedefDeger: 300,
+            puan: 20,
+            siraIndeksi: 1,
+          ),
+          const RutinHareketiModeli(
+            id: 'g3',
+            baslik: '15 Sayfa Kitap Oku',
+            tur: 'tekrarli',
+            hedefDeger: 15,
+            puan: 25,
+            nesneGerektirirMi: true,
+            beklenenNesneAdi: 'Kitap',
+            siraIndeksi: 2,
+          ),
+        ]);
       }
     });
   }
 
-  void _yeniHareketEkleDialogu() {
-    final baslikController = TextEditingController();
-    String tur = 'kontrol';
-    int puan = 15;
-    bool nesneGerekli = false;
-    final nesneController = TextEditingController();
-
-    final birincil = UygulamaRenkleri.birincil(context);
-    final birincilMetin = UygulamaRenkleri.birincilUzeriMetin(context);
-    final kartZemin = UygulamaRenkleri.kartZemini(context);
-    final metinBirincil = UygulamaRenkleri.metinBirincil(context);
-    final metinIkincil = UygulamaRenkleri.metinIkincil(context);
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDState) => AlertDialog(
-          backgroundColor: kartZemin,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Text(
-            'Yeni Egzersiz / Görev Ekle',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: metinBirincil),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: baslikController,
-                  style: TextStyle(color: metinBirincil),
-                  decoration: const InputDecoration(labelText: 'Hareket Adı (örn: 20 Squat)'),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: tur,
-                  dropdownColor: kartZemin,
-                  style: TextStyle(color: metinBirincil, fontSize: 14),
-                  decoration: const InputDecoration(labelText: 'Ölçüm Türü'),
-                  items: [
-                    DropdownMenuItem(value: 'kontrol', child: Text('☑️ Kontrol / Tamamlandı', style: TextStyle(color: metinBirincil))),
-                    DropdownMenuItem(value: 'sureli', child: Text('⏱️ Süre Bazlı (Saniye)', style: TextStyle(color: metinBirincil))),
-                    DropdownMenuItem(value: 'tekrarli', child: Text('🔢 Tekrar Bazlı', style: TextStyle(color: metinBirincil))),
-                  ],
-                  onChanged: (v) => setDState(() => tur = v ?? 'kontrol'),
-                ),
-                const SizedBox(height: 12),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  activeThumbColor: birincil,
-                  title: Text('Doğal Nesne Var mı?', style: TextStyle(color: metinBirincil, fontSize: 14)),
-                  subtitle: Text('Diş fırçası, su bardağı, kitap vb.', style: TextStyle(color: metinIkincil, fontSize: 12)),
-                  value: nesneGerekli,
-                  onChanged: (v) => setDState(() => nesneGerekli = v),
-                ),
-                if (nesneGerekli)
-                  TextField(
-                    controller: nesneController,
-                    style: TextStyle(color: metinBirincil),
-                    decoration: const InputDecoration(
-                      labelText: 'Beklenen Nesne Adı (örn: Diş Fırçası)',
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text('Vazgeç', style: TextStyle(color: metinIkincil)),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                if (baslikController.text.trim().isEmpty) return;
-                setState(() {
-                  _hareketler.add(
-                    RutinHareketiModeli(
-                      id: 'h_${DateTime.now().millisecondsSinceEpoch}',
-                      baslik: baslikController.text.trim(),
-                      tur: tur,
-                      puan: puan,
-                      nesneGerektirirMi: nesneGerekli,
-                      beklenenNesneAdi: nesneGerekli ? nesneController.text.trim() : null,
-                      siraIndeksi: _hareketler.length,
-                    ),
-                  );
-                });
-                Navigator.pop(ctx);
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: birincil,
-                foregroundColor: birincilMetin,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              child: const Text('Ekle', style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-          ],
-        ),
-      ),
+  Future<void> _yeniHareketEkleDialogu() async {
+    final yeni = await GorevEkleDuzenleDialogu.goster(
+      context,
+      siraIndeksi: _hareketler.length,
     );
+    if (yeni != null && mounted) {
+      setState(() => _hareketler.add(yeni));
+    }
   }
 
   Future<void> _kaydet() async {
@@ -288,6 +248,13 @@ class _RutinOlusturmaFormuState extends State<RutinOlusturmaFormu> {
       return;
     }
 
+    if (_hedefGunler.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Lütfen en az 1 hedef gün seçin.')),
+      );
+      return;
+    }
+
     setState(() => _yukleniyor = true);
     try {
       await widget.onKaydet(
@@ -295,6 +262,8 @@ class _RutinOlusturmaFormuState extends State<RutinOlusturmaFormu> {
         aciklama: _aciklamaDenetleyici.text.trim(),
         kategori: _secilenKategori,
         hareketler: _hareketler,
+        hedefGunler: _hedefGunler,
+        zamanBlogu: _zamanBlogu,
       );
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -335,7 +304,6 @@ class _RutinOlusturmaFormuState extends State<RutinOlusturmaFormu> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Tutamaç Çizgisi
             Center(
               child: Container(
                 width: 40,
@@ -365,16 +333,12 @@ class _RutinOlusturmaFormuState extends State<RutinOlusturmaFormu> {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
 
-            // HIZLI ŞABLON SEÇİM BUTONLARI
+            // 4 HAZIR ŞABLON
             Text(
-              'Hızlı Şablonlar (1-Dokunuşla Doldur):',
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-                color: metinIkincil,
-              ),
+              'Hazır Şablonlar (1-Dokunuşla Doldur):',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5, color: metinIkincil),
             ),
             const SizedBox(height: 8),
             SingleChildScrollView(
@@ -386,12 +350,13 @@ class _RutinOlusturmaFormuState extends State<RutinOlusturmaFormu> {
                   _sablonCipi('🔥', '10 Dk Fitness', 'fitness_10dk', yukseltilmis, kenarlik, metinBirincil),
                   const SizedBox(width: 8),
                   _sablonCipi('🦴', 'Omurga Kurtarma', 'omurga', yukseltilmis, kenarlik, metinBirincil),
+                  const SizedBox(width: 8),
+                  _sablonCipi('🌙', 'Akşam Detoks', 'aksam_detoks', yukseltilmis, kenarlik, metinBirincil),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
 
-            // RUTİN BAŞLIĞI
             TextField(
               controller: _baslikDenetleyici,
               style: TextStyle(color: metinBirincil, fontWeight: FontWeight.w500),
@@ -402,9 +367,8 @@ class _RutinOlusturmaFormuState extends State<RutinOlusturmaFormu> {
                 fillColor: yukseltilmis,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
 
-            // RUTİN AÇIKLAMASI
             TextField(
               controller: _aciklamaDenetleyici,
               style: TextStyle(color: metinBirincil, fontSize: 13),
@@ -416,31 +380,112 @@ class _RutinOlusturmaFormuState extends State<RutinOlusturmaFormu> {
                 fillColor: yukseltilmis,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
 
-            // KATEGORİ SEÇİMİ
-            DropdownButtonFormField<String>(
-              initialValue: _secilenKategori,
-              dropdownColor: kartZemin,
-              style: TextStyle(color: metinBirincil, fontSize: 14, fontWeight: FontWeight.w500),
-              decoration: InputDecoration(
-                labelText: 'Kategori / Tema',
-                filled: true,
-                fillColor: yukseltilmis,
-              ),
-              items: [
-                DropdownMenuItem(value: 'Sabah', child: Text('🌅 Sabah', style: TextStyle(color: metinBirincil))),
-                DropdownMenuItem(value: 'Fitness', child: Text('💪 Fitness', style: TextStyle(color: metinBirincil))),
-                DropdownMenuItem(value: 'Esneme', child: Text('🧘 Esneme / Yoga', style: TextStyle(color: metinBirincil))),
-                DropdownMenuItem(value: 'Gece', child: Text('🌙 Gece', style: TextStyle(color: metinBirincil))),
-                DropdownMenuItem(value: 'Saglik', child: Text('🥗 Sağlık', style: TextStyle(color: metinBirincil))),
-                DropdownMenuItem(value: 'Zihin', child: Text('🧠 Zihin', style: TextStyle(color: metinBirincil))),
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _secilenKategori,
+                    dropdownColor: kartZemin,
+                    style: TextStyle(color: metinBirincil, fontSize: 13, fontWeight: FontWeight.w500),
+                    decoration: InputDecoration(
+                      labelText: 'Kategori',
+                      filled: true,
+                      fillColor: yukseltilmis,
+                    ),
+                    items: [
+                      DropdownMenuItem(value: 'Sabah', child: Text('🌅 Sabah', style: TextStyle(color: metinBirincil))),
+                      DropdownMenuItem(value: 'Fitness', child: Text('💪 Fitness', style: TextStyle(color: metinBirincil))),
+                      DropdownMenuItem(value: 'Esneme', child: Text('🧘 Esneme', style: TextStyle(color: metinBirincil))),
+                      DropdownMenuItem(value: 'Gece', child: Text('🌙 Gece', style: TextStyle(color: metinBirincil))),
+                      DropdownMenuItem(value: 'Saglik', child: Text('🥗 Sağlık', style: TextStyle(color: metinBirincil))),
+                      DropdownMenuItem(value: 'Zihin', child: Text('🧠 Zihin', style: TextStyle(color: metinBirincil))),
+                    ],
+                    onChanged: (v) => setState(() => _secilenKategori = v ?? 'Sabah'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _zamanBlogu,
+                    dropdownColor: kartZemin,
+                    style: TextStyle(color: metinBirincil, fontSize: 13, fontWeight: FontWeight.w500),
+                    decoration: InputDecoration(
+                      labelText: 'Zaman Dilimi',
+                      filled: true,
+                      fillColor: yukseltilmis,
+                    ),
+                    items: [
+                      DropdownMenuItem(value: 'serbest', child: Text('♾️ Tüm Gün', style: TextStyle(color: metinBirincil))),
+                      DropdownMenuItem(value: 'sabah', child: Text('☀️ Sabah', style: TextStyle(color: metinBirincil))),
+                      DropdownMenuItem(value: 'ogle', child: Text('⛅ Öğle', style: TextStyle(color: metinBirincil))),
+                      DropdownMenuItem(value: 'aksam', child: Text('🌙 Akşam', style: TextStyle(color: metinBirincil))),
+                    ],
+                    onChanged: (v) => setState(() => _zamanBlogu = v ?? 'serbest'),
+                  ),
+                ),
               ],
-              onChanged: (v) => setState(() => _secilenKategori = v ?? 'Sabah'),
+            ),
+            const SizedBox(height: 14),
+
+            // HEDEF GÜNLER SEÇİCİ (Pzt - Paz)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Hedef Günler:',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: metinBirincil),
+                ),
+                Row(
+                  children: [
+                    _hizliGunKisayol('Her Gün', ['1', '2', '3', '4', '5', '6', '7'], birincil),
+                    const SizedBox(width: 8),
+                    _hizliGunKisayol('Hafta İçi', ['1', '2', '3', '4', '5'], birincil),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: _gunEtiketleri.entries.map((e) {
+                final secili = _hedefGunler.contains(e.key);
+                return InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () {
+                    setState(() {
+                      if (secili && _hedefGunler.length > 1) {
+                        _hedefGunler = List.from(_hedefGunler)..remove(e.key);
+                      } else if (!secili) {
+                        _hedefGunler = List.from(_hedefGunler)..add(e.key)..sort();
+                      }
+                    });
+                  },
+                  child: Container(
+                    width: 40,
+                    height: 36,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: secili ? birincil : yukseltilmis,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: secili ? birincil : kenarlik),
+                    ),
+                    child: Text(
+                      e.value,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.bold,
+                        color: secili ? birincilMetin : metinIkincil,
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
             ),
             const SizedBox(height: 16),
 
-            // HAREKETLER LİSTESİ VE EKLEME
+            // HAREKETLER LİSTESİ
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -506,7 +551,7 @@ class _RutinOlusturmaFormuState extends State<RutinOlusturmaFormu> {
                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: metinBirincil),
                       ),
                       subtitle: Text(
-                        '${h.puan} Puan ${h.nesneGerektirirMi ? '• 📦 ${h.beklenenNesneAdi}' : ''}',
+                        '+${h.puan} Puan • ${h.kanitZorunluMu ? '📷 Kanıtlı' : '⚡ Hızlı Tik'}${h.nesneGerektirirMi ? ' • 📦 ${h.beklenenNesneAdi}' : ''}',
                         style: TextStyle(fontSize: 11, color: metinIkincil),
                       ),
                       trailing: IconButton(
@@ -518,9 +563,8 @@ class _RutinOlusturmaFormuState extends State<RutinOlusturmaFormu> {
                 ),
               ),
 
-            const SizedBox(height: 22),
+            const SizedBox(height: 20),
 
-            // KAYDET BUTONU
             SizedBox(
               width: double.infinity,
               height: 50,
@@ -546,6 +590,16 @@ class _RutinOlusturmaFormuState extends State<RutinOlusturmaFormu> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _hizliGunKisayol(String etiket, List<String> gunler, Color birincil) {
+    return InkWell(
+      onTap: () => setState(() => _hedefGunler = List.from(gunler)),
+      child: Text(
+        etiket,
+        style: TextStyle(fontSize: 11.5, color: birincil, fontWeight: FontWeight.w600),
       ),
     );
   }

@@ -75,6 +75,7 @@ class TopluRutinKontrolcusu {
     required String kategori,
     required List<RutinHareketiModeli> hareketler,
     List<String> hedefGunler = const ['1', '2', '3', '4', '5', '6', '7'],
+    String zamanBlogu = 'serbest',
   }) async {
     final profil = _ref.read(aktifKullaniciProfiliSaglayici).value;
     final kurucuAdi = profil?.kullaniciAdi ?? 'Kullanıcı';
@@ -86,6 +87,7 @@ class TopluRutinKontrolcusu {
       hareketler: hareketler,
       kurucuAdi: kurucuAdi,
       hedefGunler: hedefGunler,
+      zamanBlogu: zamanBlogu,
     );
 
     _ref.read(seciliTopluRutinSaglayici.notifier).sec(yeniRutin);
@@ -135,6 +137,21 @@ class TopluRutinKontrolcusu {
   /// Bir üyeyi çıkarır.
   Future<void> uyeCikar(String rutinId, String uyeId) async {
     await _servis.uyeCikar(rutinId, uyeId);
+  }
+
+  /// Bir üyenin yönetici yetkisini değiştirir.
+  Future<void> uyeYoneticiDurumuDegistir({
+    required String rutinId,
+    required String uyeId,
+    required bool yoneticiYap,
+  }) async {
+    await _servis.uyeYoneticiDurumuDegistir(
+      rutinId: rutinId,
+      uyeId: uyeId,
+      yoneticiYap: yoneticiYap,
+    );
+    _ref.invalidate(kullaniciRutinleriSaglayici);
+    _ref.invalidate(rutinUyeleriSaglayici(rutinId));
   }
 
   /// Rutinden kendi isteğiyle ayrılır.

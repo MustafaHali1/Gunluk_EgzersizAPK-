@@ -5,8 +5,8 @@ import '../../../../cekirdek/tema/uygulama_renkleri.dart';
 import '../../alan/rutin_hareketi_modeli.dart';
 import '../../alan/toplu_rutin_modeli.dart';
 
-/// Rutin kartına dokunulduğunda açılan ve altındaki hareketleri listeleyen akordiyon bileşeni.
-/// Renkler doğrudan UygulamaRenkleri sınıfından çağrılır (Açık ve Koyu Mod Tam Uyumlu).
+/// Rutin kartına dokunulduğunda açılan, ortak grup yüzdesini,
+/// alt hareketleri ve tamamlayan üye rozetlerini gösteren akordiyon bileşeni.
 class RutinAkordiyonKarti extends StatefulWidget {
   final TopluRutinModeli rutin;
   final String mevcutKullaniciId;
@@ -34,14 +34,13 @@ class _RutinAkordiyonKartiState extends State<RutinAkordiyonKarti> {
   Widget build(BuildContext context) {
     final hareketler = widget.rutin.hareketler;
 
-    // Tamamlanma oranını hesapla
-    int tamamlananSayisi = 0;
+    int kisiselTamamlanan = 0;
     for (final h in hareketler) {
-      if (h.bugunTamamlayanUyeIdleri.contains(widget.mevcutKullaniciId)) {
-        tamamlananSayisi++;
+      if (h.bugunTamamlandiMi(widget.mevcutKullaniciId)) {
+        kisiselTamamlanan++;
       }
     }
-    final yuzde = hareketler.isEmpty ? 0 : (tamamlananSayisi / hareketler.length * 100).toInt();
+    final ortakYuzde = widget.rutin.ortakTamamlanmaYuzdesi();
 
     final birincil = UygulamaRenkleri.birincil(context);
     final birincilMetin = UygulamaRenkleri.birincilUzeriMetin(context);
@@ -60,11 +59,13 @@ class _RutinAkordiyonKartiState extends State<RutinAkordiyonKarti> {
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: kenarlik, width: 1),
+        side: BorderSide(
+          color: ortakYuzde == 100 ? kupaAltin.withValues(alpha: 0.7) : kenarlik,
+          width: ortakYuzde == 100 ? 1.5 : 1,
+        ),
       ),
       child: Column(
         children: [
-          // ÜST BAŞLIK ALANI (Dokunulduğunda açılır / kapanır)
           InkWell(
             onTap: () => setState(() => _genisletildi = !_genisletildi),
             borderRadius: BorderRadius.circular(18),
@@ -72,7 +73,6 @@ class _RutinAkordiyonKartiState extends State<RutinAkordiyonKarti> {
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  // Kategori İkonu
                   Container(
                     width: 48,
                     height: 48,
@@ -89,7 +89,6 @@ class _RutinAkordiyonKartiState extends State<RutinAkordiyonKarti> {
                   ),
                   const SizedBox(width: 14),
 
-                  // Başlık ve Seri Bilgisi
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -122,9 +121,12 @@ class _RutinAkordiyonKartiState extends State<RutinAkordiyonKarti> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Text(
-                              '${widget.rutin.uyeIdleri.length} Katılımcı',
-                              style: TextStyle(fontSize: 12, color: metinIkincil),
+                            Flexible(
+                              child: Text(
+                                '${widget.rutin.uyeIdleri.length} Üye • Sen $kisiselTamamlanan/${hareketler.length}',
+                                style: TextStyle(fontSize: 11.5, color: metinIkincil),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           ],
                         ),
@@ -132,32 +134,41 @@ class _RutinAkordiyonKartiState extends State<RutinAkordiyonKarti> {
                     ),
                   ),
 
-                  // Yüzde Çemberi
-                  Stack(
-                    alignment: Alignment.center,
+                  // Ortak Grup Yüzde Çemberi
+                  Column(
                     children: [
-                      SizedBox(
-                        width: 40,
-                        height: 40,
-                        child: CircularProgressIndicator(
-                          value: yuzde / 100,
-                          backgroundColor: kenarlik,
-                          color: yuzde == 100 ? basari : birincil,
-                          strokeWidth: 3.5,
-                        ),
+                      Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          SizedBox(
+                            width: 40,
+                            height: 40,
+                            child: CircularProgressIndicator(
+                              value: ortakYuzde / 100,
+                              backgroundColor: kenarlik,
+                              color: ortakYuzde == 100 ? basari : birincil,
+                              strokeWidth: 3.5,
+                            ),
+                          ),
+                          Text(
+                            '%$ortakYuzde',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: metinBirincil,
+                            ),
+                          ),
+                        ],
                       ),
+                      const SizedBox(height: 2),
                       Text(
-                        '%$yuzde',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: metinBirincil,
-                        ),
+                        'Grup',
+                        style: TextStyle(fontSize: 9.5, color: metinIkincil),
                       ),
                     ],
                   ),
 
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   Icon(
                     _genisletildi ? Icons.expand_less : Icons.expand_more,
                     color: metinIkincil,
@@ -167,7 +178,6 @@ class _RutinAkordiyonKartiState extends State<RutinAkordiyonKarti> {
             ),
           ),
 
-          // AKORDİYON İÇİ (Alt Hareketler Listesi)
           if (_genisletildi) ...[
             Divider(height: 1, color: kenarlik),
             if (hareketler.isEmpty)
@@ -187,13 +197,13 @@ class _RutinAkordiyonKartiState extends State<RutinAkordiyonKarti> {
                 separatorBuilder: (_, _) => Divider(height: 1, color: kenarlik.withValues(alpha: 0.5)),
                 itemBuilder: (context, index) {
                   final hareket = hareketler[index];
-                  final yapildiMi = hareket.bugunTamamlayanUyeIdleri.contains(widget.mevcutKullaniciId);
+                  final bugunYapanlar = hareket.bugunTamamlayanlar();
+                  final yapildiMi = bugunYapanlar.contains(widget.mevcutKullaniciId);
 
                   return Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                     child: Row(
                       children: [
-                        // Numara veya Tik
                         Container(
                           width: 30,
                           height: 30,
@@ -218,7 +228,6 @@ class _RutinAkordiyonKartiState extends State<RutinAkordiyonKarti> {
                         ),
                         const SizedBox(width: 12),
 
-                        // Görev Adı ve Puanı
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -233,17 +242,17 @@ class _RutinAkordiyonKartiState extends State<RutinAkordiyonKarti> {
                                 ),
                               ),
                               const SizedBox(height: 2),
-                              Row(
+                              Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 4,
                                 children: [
-                                  if (hareket.hedefDeger != null) ...[
+                                  if (hareket.hedefDeger != null)
                                     Text(
                                       hareket.tur == 'sureli'
-                                          ? '${hareket.hedefDeger} Sn'
-                                          : '${hareket.hedefDeger} Tekrar',
+                                          ? '${hareket.hedefDeger} Sn •'
+                                          : '${hareket.hedefDeger} Tekrar •',
                                       style: TextStyle(fontSize: 11, color: metinIkincil),
                                     ),
-                                    Text(' • ', style: TextStyle(color: metinIkincil)),
-                                  ],
                                   Text(
                                     '+${hareket.puan} Puan',
                                     style: TextStyle(
@@ -252,20 +261,22 @@ class _RutinAkordiyonKartiState extends State<RutinAkordiyonKarti> {
                                       color: birincil,
                                     ),
                                   ),
-                                  if (hareket.nesneGerektirirMi && hareket.beklenenNesneAdi != null) ...[
-                                    Text(' • ', style: TextStyle(color: metinIkincil)),
+                                  if (hareket.nesneGerektirirMi && hareket.beklenenNesneAdi != null)
                                     Text(
-                                      '📦 ${hareket.beklenenNesneAdi}',
+                                      '• 📦 ${hareket.beklenenNesneAdi}',
                                       style: TextStyle(fontSize: 11, color: ikincil, fontWeight: FontWeight.w500),
                                     ),
-                                  ],
+                                  if (bugunYapanlar.isNotEmpty)
+                                    Text(
+                                      '• ✅ ${bugunYapanlar.length} kişi',
+                                      style: TextStyle(fontSize: 11, color: basari, fontWeight: FontWeight.w600),
+                                    ),
                                 ],
                               ),
                             ],
                           ),
                         ),
 
-                        // Eylem Butonu
                         if (yapildiMi)
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -298,9 +309,15 @@ class _RutinAkordiyonKartiState extends State<RutinAkordiyonKarti> {
                             ),
                           )
                         else
-                          IconButton(
-                            icon: Icon(Icons.radio_button_unchecked, color: birincil),
+                          OutlinedButton.icon(
                             onPressed: () => widget.onHizliTikTiklandi(hareket),
+                            icon: Icon(Icons.check_circle_outline, size: 15, color: birincil),
+                            label: Text('Yaptım', style: TextStyle(color: birincil, fontSize: 12, fontWeight: FontWeight.bold)),
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(color: birincil.withValues(alpha: 0.5)),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
                           ),
                       ],
                     ),
@@ -308,7 +325,6 @@ class _RutinAkordiyonKartiState extends State<RutinAkordiyonKarti> {
                 },
               ),
 
-            // DETAYLARI GÖR VE MERKEZE GİT BUTONU
             Divider(height: 1, color: kenarlik),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),

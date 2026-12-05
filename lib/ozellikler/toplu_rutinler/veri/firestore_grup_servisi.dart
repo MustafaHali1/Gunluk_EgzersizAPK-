@@ -94,6 +94,7 @@ class FirestoreGrupServisi {
     required List<RutinHareketiModeli> hareketler,
     required String kurucuAdi,
     List<String> hedefGunler = const ['1', '2', '3', '4', '5', '6', '7'],
+    String zamanBlogu = 'serbest',
   }) async {
     final uid = await mevcutKullaniciKimligiAl();
     final rutinRef = _firestore.collection('toplu_rutinler').doc();
@@ -104,13 +105,14 @@ class FirestoreGrupServisi {
       baslik: baslik,
       aciklama: aciklama,
       kategori: kategori,
+      zamanBlogu: zamanBlogu,
       davetKodu: davetKodu,
       kurucuKullaniciId: uid,
       yoneticiIdleri: [uid],
       uyeIdleri: [uid],
       hedefGunler: hedefGunler,
       hareketler: hareketler,
-      mevcutSeriGun: 1,
+      mevcutSeriGun: 0,
       olusturulmaTarihi: DateTime.now(),
     );
 
@@ -120,11 +122,16 @@ class FirestoreGrupServisi {
     await rutinRef.collection('uyeler').doc(uid).set({
       'kullaniciId': uid,
       'kullaniciAdi': kurucuAdi,
+      'gorunenAd': kurucuAdi,
       'rol': 'kurucu',
       'toplamPuan': 0,
-      'mevcutSeri': 1,
+      'yarisPuani': 0,
+      'kupaSayisi': 0,
+      'mevcutSeri': 0,
+      'enUzunSeri': 0,
       'tamamlananGorevSayisi': 0,
       'tamamlananGunSayisi': 0,
+      'haftalikTamamlananGunler': <String>[],
       'katilmaTarihi': DateTime.now().toIso8601String(),
     });
 
@@ -171,11 +178,16 @@ class FirestoreGrupServisi {
       await doc.reference.collection('uyeler').doc(uid).set({
         'kullaniciId': uid,
         'kullaniciAdi': kullaniciAdi,
+        'gorunenAd': kullaniciAdi,
         'rol': 'uye',
         'toplamPuan': 0,
-        'mevcutSeri': 1,
+        'yarisPuani': 0,
+        'kupaSayisi': 0,
+        'mevcutSeri': 0,
+        'enUzunSeri': 0,
         'tamamlananGorevSayisi': 0,
         'tamamlananGunSayisi': 0,
+        'haftalikTamamlananGunler': <String>[],
         'katilmaTarihi': DateTime.now().toIso8601String(),
       }, SetOptions(merge: true));
 
@@ -196,7 +208,7 @@ class FirestoreGrupServisi {
     return rutin;
   }
 
-  /// Bir alt hareketi tamamlar ve kullanıcının puanını günceller.
+  /// Bir alt hareketi tarih bazlı sıfırlamayla tamamlar; günlük oran (%75), seri ve +50 bonusu işler.
   Future<void> hareketTamamla({
     required String rutinId,
     required String hareketId,
@@ -206,30 +218,124 @@ class FirestoreGrupServisi {
     final uid = await mevcutKullaniciKimligiAl();
     final rutinRef = _firestore.collection('toplu_rutinler').doc(rutinId);
     final doc = await rutinRef.get();
-    if (!doc.exists) return;
+    if (!doc.exists || doc.data() == null) return;
 
     final rutin = TopluRutinModeli.haritadan(doc.data()!, doc.id);
+    final bugun = RutinHareketiModeli.tarihAnahtari();
+    final dun = RutinHareketiModeli.tarihAnahtari(DateTime.now().subtract(const Duration(days: 1)));
+
+    bool zatenTamamlanmis = false;
     final guncelHareketler = rutin.hareketler.map((h) {
-      if (h.id == hareketId && !h.bugunTamamlayanUyeIdleri.contains(uid)) {
+      final mevcutListe = h.bugunTamamlayanlar();
+      if (h.id == hareketId) {
+        if (mevcutListe.contains(uid)) {
+          zatenTamamlanmis = true;
+          return h.kopyala(
+            bugunTamamlayanUyeIdleri: mevcutListe,
+            sonTamamlanmaTarihi: bugun,
+          );
+        }
         return h.kopyala(
-          bugunTamamlayanUyeIdleri: [...h.bugunTamamlayanUyeIdleri, uid],
+          bugunTamamlayanUyeIdleri: [...mevcutListe, uid],
+          sonTamamlanmaTarihi: bugun,
         );
       }
-      return h;
+      return h.kopyala(
+        bugunTamamlayanUyeIdleri: mevcutListe,
+        sonTamamlanmaTarihi: h.sonTamamlanmaTarihi == bugun ? bugun : null,
+      );
     }).toList();
 
-    await rutinRef.update({
-      'hareketler': guncelHareketler.map((h) => h.haritaya()).toList(),
-    });
+    if (zatenTamamlanmis) return;
 
-    // Üyenin puanını artır
-    await rutinRef.collection('uyeler').doc(uid).set({
-      'toplamPuan': FieldValue.increment(kazanilanPuan),
+    // Kullanıcının bugünkü tamamlama oranını hesapla
+    int kullaniciTamamlanan = 0;
+    for (final h in guncelHareketler) {
+      if (h.bugunTamamlayanlar().contains(uid)) {
+        kullaniciTamamlanan++;
+      }
+    }
+    final toplamHareket = guncelHareketler.length;
+    final kullaniciOran = toplamHareket > 0 ? kullaniciTamamlanan / toplamHareket : 0.0;
+    final yuzdeYuzBittiMi = toplamHareket > 0 && kullaniciTamamlanan == toplamHareket;
+    final gunlukEsikGecildiMi = kullaniciOran >= 0.75;
+
+    final int toplamKazanilanPuan = kazanilanPuan + (yuzdeYuzBittiMi ? 50 : 0);
+
+    // Üye dokümanını oku ve gün/seri/puan güncelle
+    final uyeRef = rutinRef.collection('uyeler').doc(uid);
+    final uyeDoc = await uyeRef.get();
+    final uyeVeri = uyeDoc.data() ?? {};
+
+    final mevcutSonAktif = uyeVeri['sonAktifGun'] as String?;
+    final mevcutSeri = (uyeVeri['mevcutSeri'] as num?)?.toInt() ?? 0;
+    final enUzunSeri = (uyeVeri['enUzunSeri'] as num?)?.toInt() ?? 0;
+    final tamamlananGun = (uyeVeri['tamamlananGunSayisi'] as num?)?.toInt() ?? 0;
+    final haftalikGunler = List<String>.from(uyeVeri['haftalikTamamlananGunler'] as List? ?? []);
+
+    int yeniSeri = mevcutSeri;
+    int yeniEnUzun = enUzunSeri;
+    int yeniTamamlananGun = tamamlananGun;
+    String? yeniSonAktif = mevcutSonAktif;
+
+    if (gunlukEsikGecildiMi && mevcutSonAktif != bugun) {
+      yeniTamamlananGun = tamamlananGun + 1;
+      yeniSeri = (mevcutSonAktif == dun) ? mevcutSeri + 1 : 1;
+      if (yeniSeri > yeniEnUzun) yeniEnUzun = yeniSeri;
+      yeniSonAktif = bugun;
+      if (!haftalikGunler.contains(bugun)) {
+        haftalikGunler.add(bugun);
+        if (haftalikGunler.length > 14) {
+          haftalikGunler.removeRange(0, haftalikGunler.length - 14);
+        }
+      }
+    }
+
+    final aktifYarisVarMi = rutin.aktifYaris != null && rutin.aktifYaris!['tamamlandiMi'] != true;
+
+    await uyeRef.set({
+      'kullaniciId': uid,
+      'gorunenAd': kullaniciAdi,
+      'kullaniciAdi': kullaniciAdi,
+      'toplamPuan': FieldValue.increment(toplamKazanilanPuan),
+      if (aktifYarisVarMi) 'yarisPuani': FieldValue.increment(toplamKazanilanPuan),
       'tamamlananGorevSayisi': FieldValue.increment(1),
+      'tamamlananGunSayisi': yeniTamamlananGun,
+      'mevcutSeri': yeniSeri,
+      'enUzunSeri': yeniEnUzun,
+      'sonAktifGun': yeniSonAktif,
+      'haftalikTamamlananGunler': haftalikGunler,
     }, SetOptions(merge: true));
+
+    // Grup ortak %100 tamamlama kontrolü
+    final geciciRutin = rutin.kopyala(hareketler: guncelHareketler);
+    final ortakYuzde = geciciRutin.ortakTamamlanmaYuzdesi();
+    final grupYuzdeYuzKutlamasi =
+        ortakYuzde == 100 && rutin.sonGrupTamamlanmaTarihi != bugun;
+
+    final guncelRutin = geciciRutin.kopyala(
+      mevcutSeriGun: grupYuzdeYuzKutlamasi ? rutin.mevcutSeriGun + 1 : rutin.mevcutSeriGun,
+      sonGrupTamamlanmaTarihi: grupYuzdeYuzKutlamasi ? bugun : rutin.sonGrupTamamlanmaTarihi,
+    );
+
+    await rutinGuncelle(guncelRutin);
+
+    if (grupYuzdeYuzKutlamasi) {
+      await rutinRef.collection('mesajlar').add({
+        'rutinId': rutinId,
+        'grupId': rutinId,
+        'gonderenId': 'sistem',
+        'gonderenAdi': 'Sistem',
+        'tur': 'sistem',
+        'metin': '🎉 Tebrikler ekip! "${rutin.baslik}" bugün fire vermeden %100 tamamlandı!',
+        'tarih': DateTime.now().toIso8601String(),
+        'durum': 'iletildi',
+        'sabitlendiMi': false,
+      });
+    }
   }
 
-  /// Çekilen kanıt fotoğrafını Firestore'a ve sohbete işler.
+  /// Çekilen kanıt fotoğrafını Firestore'a ve sohbete işler (Puanı hareketTamamla atomik işler).
   Future<void> kanitKaydetVeSohbeteAt({
     required GrupKanitModeli kanit,
     required int kazanilanPuan,
@@ -240,13 +346,7 @@ class FirestoreGrupServisi {
     // 1. Kanıtlar koleksiyonuna ekle
     final kanitDocRef = await rutinRef.collection('kanitlar').add(kanit.haritayaDonustur());
 
-    // 2. Üye puanını ve tamamlanan görev sayısını güncelle
-    await rutinRef.collection('uyeler').doc(kanit.kullaniciId).set({
-      'toplamPuan': FieldValue.increment(kazanilanPuan),
-      'tamamlananGorevSayisi': FieldValue.increment(1),
-    }, SetOptions(merge: true));
-
-    // 3. Sohbete başarı kanıt kartı olarak at
+    // 2. Sohbete başarı kanıt kartı olarak at
     final guncelKanit = GrupKanitModeli(
       id: kanitDocRef.id,
       grupId: rutinId,
@@ -271,7 +371,7 @@ class FirestoreGrupServisi {
       gonderenId: kanit.kullaniciId,
       gonderenAdi: kanit.kullaniciAdi,
       tur: 'kanit_karti',
-      metin: '📸 ${kanit.rutinBasligi} kanıtını yükledi! (+ $kazanilanPuan Puan)',
+      metin: '📸 ${kanit.rutinBasligi} kanıtını yükledi! (+$kazanilanPuan Puan)',
       kanit: guncelKanit,
       tarih: DateTime.now(),
       durum: MesajGonderimDurumu.gonderildi,
@@ -354,18 +454,58 @@ class FirestoreGrupServisi {
         .update({'sabitlendiMi': true});
   }
 
-  /// Sabitlenmiş mesajı kaldırır (Unpin).
+  /// Sabitlenmiş mesajı kaldırır ve ilgili mesaj dokümanındaki sabitlendiMi bayrağını temizler.
   Future<void> mesajSabitlemeKaldir(String rutinId) async {
-    await _firestore.collection('toplu_rutinler').doc(rutinId).update({
+    final rutinRef = _firestore.collection('toplu_rutinler').doc(rutinId);
+    final rutinDoc = await rutinRef.get();
+    final sabit = rutinDoc.data()?['sabitlenmisMesaj'] as Map<String, dynamic>?;
+    final sabitMesajId = sabit?['id'] as String?;
+
+    await rutinRef.update({
       'sabitlenmisMesaj': FieldValue.delete(),
     });
+
+    if (sabitMesajId != null && sabitMesajId.isNotEmpty) {
+      try {
+        await rutinRef.collection('mesajlar').doc(sabitMesajId).update({
+          'sabitlendiMi': false,
+        });
+      } catch (_) {}
+    }
+  }
+
+  /// Karşı taraftan gelen ve henüz 'gonderildi' olan mesajları 'iletildi' (✓✓) olarak işaretler.
+  Future<void> mesajlariIletildiIsaretle({
+    required String rutinId,
+    required String mevcutKullaniciId,
+    required List<GrupMesajModeli> mesajlar,
+  }) async {
+    final guncellenecekler = mesajlar
+        .where(
+          (m) =>
+              m.gonderenId != mevcutKullaniciId &&
+              m.gonderenId != 'sistem' &&
+              m.durum == MesajGonderimDurumu.gonderildi,
+        )
+        .toList();
+
+    if (guncellenecekler.isEmpty) return;
+
+    final batch = _firestore.batch();
+    final mesajlarRef = _firestore.collection('toplu_rutinler').doc(rutinId).collection('mesajlar');
+    for (final m in guncellenecekler) {
+      batch.update(mesajlarRef.doc(m.id), {'durum': 'iletildi'});
+    }
+    try {
+      await batch.commit();
+    } catch (_) {}
   }
 
   // ==========================================
   // SÜRELİ YARIŞ (Sprint / Lig) İŞLEMLERİ
   // ==========================================
 
-  /// Rutin içinde süreli bir yarış başlatır (Örn: 10 günlük yarış).
+  /// Rutin içinde süreli bir yarış başlatır ve tüm üyelerin yarış puanını sıfırlar.
   Future<void> yarisBaslat({
     required String rutinId,
     required String baslik,
@@ -375,6 +515,17 @@ class FirestoreGrupServisi {
   }) async {
     final simdi = DateTime.now();
     final bitis = simdi.add(Duration(days: gunSayisi));
+    final rutinRef = _firestore.collection('toplu_rutinler').doc(rutinId);
+
+    // Tüm üyelerin yarış puanını sıfırla (genel toplamPuan korunur)
+    try {
+      final uyelerSnap = await rutinRef.collection('uyeler').get();
+      final batch = _firestore.batch();
+      for (final uyeDoc in uyelerSnap.docs) {
+        batch.update(uyeDoc.reference, {'yarisPuani': 0});
+      }
+      await batch.commit();
+    } catch (_) {}
 
     final yarisVerisi = {
       'id': 'yaris_${simdi.millisecondsSinceEpoch}',
@@ -383,19 +534,14 @@ class FirestoreGrupServisi {
       'bitisTarihi': bitis.toIso8601String(),
       'gunSayisi': gunSayisi,
       'hedefPuan': hedefPuan,
+      'baslatanKullaniciAdi': baslatanKullaniciAdi,
       'tamamlandiMi': false,
     };
 
-    await _firestore.collection('toplu_rutinler').doc(rutinId).update({
-      'aktifYaris': yarisVerisi,
-    });
+    await rutinRef.update({'aktifYaris': yarisVerisi});
 
     // Sohbete yarış duyurusu at
-    await _firestore
-        .collection('toplu_rutinler')
-        .doc(rutinId)
-        .collection('mesajlar')
-        .add({
+    await rutinRef.collection('mesajlar').add({
       'rutinId': rutinId,
       'grupId': rutinId,
       'gonderenId': 'sistem',
@@ -406,6 +552,71 @@ class FirestoreGrupServisi {
       'durum': 'iletildi',
       'sabitlendiMi': false,
     });
+  }
+
+  /// Süresi dolan yarışı sonlandırır, şampiyonu ilan eder, +1 kupa verir ve sohbete kupa kartı atar.
+  Future<void> yarisiTamamlaVeSampiyonIlanEt({
+    required String rutinId,
+    required Map<String, dynamic> yarisVerisi,
+    required List<GrupUyesiModeli> uyeler,
+  }) async {
+    if (uyeler.isEmpty) return;
+
+    final sirali = List<GrupUyesiModeli>.from(uyeler)
+      ..sort((a, b) {
+        final yarisFark = b.yarisPuani.compareTo(a.yarisPuani);
+        if (yarisFark != 0) return yarisFark;
+        return b.toplamPuan.compareTo(a.toplamPuan);
+      });
+
+    final sampiyon = sirali.first;
+    final yarisBasligi = yarisVerisi['baslik'] as String? ?? 'Süreli Yarış';
+    final rutinRef = _firestore.collection('toplu_rutinler').doc(rutinId);
+
+    // 1. Şampiyonun rutin içi kupa sayısını ve global profil kupa sayısını +1 artır
+    try {
+      await rutinRef.collection('uyeler').doc(sampiyon.kullaniciId).set({
+        'kupaSayisi': FieldValue.increment(1),
+      }, SetOptions(merge: true));
+
+      await _firestore.collection('kullanicilar').doc(sampiyon.kullaniciId).set({
+        'kazanilanKupaSayisi': FieldValue.increment(1),
+      }, SetOptions(merge: true));
+    } catch (_) {}
+
+    // 2. Sohbete şampiyonluk kupa kartı at
+    await rutinRef.collection('mesajlar').add({
+      'rutinId': rutinId,
+      'grupId': rutinId,
+      'gonderenId': 'sistem',
+      'gonderenAdi': 'Sistem',
+      'tur': 'kupa_duyurusu',
+      'metin':
+          '🏆 "$yarisBasligi" Bitti! Şampiyon: @${sampiyon.gorunenAd} (${sampiyon.yarisPuani} Yarış Puanı) — +1 Kupa kazandı!',
+      'tarih': DateTime.now().toIso8601String(),
+      'durum': 'iletildi',
+      'sabitlendiMi': false,
+    });
+
+    // 3. Aktif yarışı temizle (Rutin kapanmadan normal seyrine devam eder)
+    await rutinRef.update({'aktifYaris': FieldValue.delete()});
+  }
+
+  /// Bir üyenin yönetici yetkisini verir veya alır.
+  Future<void> uyeYoneticiDurumuDegistir({
+    required String rutinId,
+    required String uyeId,
+    required bool yoneticiYap,
+  }) async {
+    final rutinRef = _firestore.collection('toplu_rutinler').doc(rutinId);
+    await rutinRef.update({
+      'yoneticiIdleri': yoneticiYap
+          ? FieldValue.arrayUnion([uyeId])
+          : FieldValue.arrayRemove([uyeId]),
+    });
+    await rutinRef.collection('uyeler').doc(uyeId).set({
+      'rol': yoneticiYap ? 'yonetici' : 'uye',
+    }, SetOptions(merge: true));
   }
 
   // ==========================================

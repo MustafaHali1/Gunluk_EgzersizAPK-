@@ -112,7 +112,13 @@ class _RutinKanitlarEkraniState extends ConsumerState<RutinKanitlarEkrani> {
                     return KanitKartiBileseni(
                       mesaj: mesaj,
                       mevcutKullaniciId: uid,
-                      onTepkiVer: (_) {},
+                      onTepkiVer: (emoji) {
+                        ref.read(grupSohbetKontrolcusuSaglayici).tepkiVer(
+                              grupId: widget.rutin.id,
+                              mesajId: mesaj.id,
+                              emoji: emoji,
+                            );
+                      },
                     );
                   },
                 );

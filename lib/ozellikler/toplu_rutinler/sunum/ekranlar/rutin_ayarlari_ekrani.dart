@@ -8,11 +8,12 @@ import '../../alan/rutin_hareketi_modeli.dart';
 import '../../alan/toplu_rutin_modeli.dart';
 import '../../veri/rutin_bildirim_ayarlari_servisi.dart';
 import '../bilesenler/bildirim_sessize_alma_dialogu.dart';
+import '../bilesenler/gorev_ekle_duzenle_dialogu.dart';
 import '../kontrolculer/grup_kontrolcusu.dart';
 
-/// WhatsApp "Grup Bilgisi" tarzı rutin yönetimi, gerçek başlık/açıklama düzenleme,
-/// görev yönetimi, üye listesi ve yetki ayarları ekranı.
-/// Renkler doğrudan UygulamaRenkleri sınıfından çağrılır.
+/// WhatsApp "Grup Bilgisi" tarzı rutin yönetimi:
+/// başlık/açıklama düzenleme, görev ekleme/düzenleme/sürükle-bırak sıralama,
+/// yönetici yetkisi devretme/alma, üye çıkarma ve süreli sessize alma ekranı.
 class RutinAyarlariEkrani extends ConsumerStatefulWidget {
   final TopluRutinModeli rutin;
 
@@ -115,9 +116,7 @@ class _RutinAyarlariEkraniState extends ConsumerState<RutinAyarlariEkrani> {
                 TextField(
                   controller: baslikDenetleyici,
                   style: TextStyle(color: metinBirincil, fontWeight: FontWeight.w600),
-                  decoration: const InputDecoration(
-                    labelText: 'Rutin Başlığı',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Rutin Başlığı'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -182,109 +181,35 @@ class _RutinAyarlariEkraniState extends ConsumerState<RutinAyarlariEkrani> {
     );
   }
 
-  void _yeniGorevEkleDialogu() {
-    final baslikController = TextEditingController();
-    String tur = 'kontrol';
-    int puan = 15;
-    bool nesneGerekli = false;
-    final nesneController = TextEditingController();
+  Future<void> _yeniGorevEkleDialogu() async {
+    final yeni = await GorevEkleDuzenleDialogu.goster(
+      context,
+      siraIndeksi: _aktifRutin.hareketler.length,
+    );
+    if (yeni == null) return;
 
-    final birincil = UygulamaRenkleri.birincil(context);
-    final birincilMetin = UygulamaRenkleri.birincilUzeriMetin(context);
-    final kartZemin = UygulamaRenkleri.kartZemini(context);
-    final metinBirincil = UygulamaRenkleri.metinBirincil(context);
-    final metinIkincil = UygulamaRenkleri.metinIkincil(context);
+    final guncelHareketler = [..._aktifRutin.hareketler, yeni];
+    final guncelRutin = _aktifRutin.kopyala(hareketler: guncelHareketler);
+    await _rutiniKaydetVeSenkronizeEt(
+      guncelRutin,
+      bildirimMesaji: '"${yeni.baslik}" görevi rutine eklendi ✅',
+    );
+  }
 
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDState) => AlertDialog(
-          backgroundColor: kartZemin,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Text(
-            'Rutine Yeni Görev Ekle',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: metinBirincil),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: baslikController,
-                  style: TextStyle(color: metinBirincil),
-                  decoration: const InputDecoration(labelText: 'Görev Adı (örn: 20 Şınav)'),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: tur,
-                  dropdownColor: kartZemin,
-                  style: TextStyle(color: metinBirincil, fontSize: 14),
-                  decoration: const InputDecoration(labelText: 'Ölçüm Türü'),
-                  items: [
-                    DropdownMenuItem(value: 'kontrol', child: Text('☑️ Kontrol / Tamamlandı', style: TextStyle(color: metinBirincil))),
-                    DropdownMenuItem(value: 'sureli', child: Text('⏱️ Süre Bazlı (Saniye)', style: TextStyle(color: metinBirincil))),
-                    DropdownMenuItem(value: 'tekrarli', child: Text('🔢 Tekrar Bazlı', style: TextStyle(color: metinBirincil))),
-                  ],
-                  onChanged: (v) => setDState(() => tur = v ?? 'kontrol'),
-                ),
-                const SizedBox(height: 12),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  activeThumbColor: birincil,
-                  title: Text('Doğal Nesne Var mı?', style: TextStyle(color: metinBirincil, fontSize: 14)),
-                  subtitle: Text('Kitap, su bardağı, dambıl vb.', style: TextStyle(color: metinIkincil, fontSize: 12)),
-                  value: nesneGerekli,
-                  onChanged: (v) => setDState(() => nesneGerekli = v),
-                ),
-                if (nesneGerekli)
-                  TextField(
-                    controller: nesneController,
-                    style: TextStyle(color: metinBirincil),
-                    decoration: const InputDecoration(
-                      labelText: 'Beklenen Nesne Adı (örn: Kitap)',
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text('Vazgeç', style: TextStyle(color: metinIkincil)),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final ad = baslikController.text.trim();
-                if (ad.isEmpty) return;
+  Future<void> _gorevDuzenleDialogu(int index, RutinHareketiModeli mevcut) async {
+    final guncellenen = await GorevEkleDuzenleDialogu.goster(
+      context,
+      mevcutHareket: mevcut,
+      siraIndeksi: index,
+    );
+    if (guncellenen == null) return;
 
-                Navigator.pop(ctx);
-                final yeniHareket = RutinHareketiModeli(
-                  id: 'h_${DateTime.now().millisecondsSinceEpoch}',
-                  baslik: ad,
-                  tur: tur,
-                  puan: puan,
-                  nesneGerektirirMi: nesneGerekli,
-                  beklenenNesneAdi: nesneGerekli ? nesneController.text.trim() : null,
-                  siraIndeksi: _aktifRutin.hareketler.length,
-                );
-
-                final guncelHareketler = [..._aktifRutin.hareketler, yeniHareket];
-                final guncelRutin = _aktifRutin.kopyala(hareketler: guncelHareketler);
-                await _rutiniKaydetVeSenkronizeEt(
-                  guncelRutin,
-                  bildirimMesaji: '"$ad" görevi rutine eklendi ✅',
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: birincil,
-                foregroundColor: birincilMetin,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              child: const Text('Ekle', style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-          ],
-        ),
-      ),
+    final yeniListe = List<RutinHareketiModeli>.from(_aktifRutin.hareketler);
+    yeniListe[index] = guncellenen;
+    final guncelRutin = _aktifRutin.kopyala(hareketler: yeniListe);
+    await _rutiniKaydetVeSenkronizeEt(
+      guncelRutin,
+      bildirimMesaji: '"${guncellenen.baslik}" güncellendi ✅',
     );
   }
 
@@ -370,7 +295,6 @@ class _RutinAyarlariEkraniState extends ConsumerState<RutinAyarlariEkrani> {
         ),
         body: ListView(
           children: [
-            // ÜST BAŞLIK VE DAVET KODU ALANI
             Container(
               padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
               decoration: BoxDecoration(
@@ -450,7 +374,7 @@ class _RutinAyarlariEkraniState extends ConsumerState<RutinAyarlariEkrani> {
 
             const SizedBox(height: 12),
 
-            // 1. GERÇEK RUTİN DÜZENLEME & YETKİ AYARLARI
+            // 1. RUTİN YÖNETİMİ & YETKİLER
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               child: Text(
@@ -504,7 +428,7 @@ class _RutinAyarlariEkraniState extends ConsumerState<RutinAyarlariEkrani> {
 
             Divider(color: kenarlik),
 
-            // 2. RUTİNDEKİ GÖREVLER (EKLE / SİL)
+            // 2. RUTİNDEKİ GÖREVLER (EKLE / DÜZENLE / SÜRÜKLE-BIRAK SIRALA / SİL)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               child: Row(
@@ -527,44 +451,74 @@ class _RutinAyarlariEkraniState extends ConsumerState<RutinAyarlariEkrani> {
               ),
             ),
 
-            ..._aktifRutin.hareketler.asMap().entries.map((entry) {
-              final idx = entry.key;
-              final h = entry.value;
-              return ListTile(
-                dense: true,
-                leading: CircleAvatar(
-                  radius: 13,
-                  backgroundColor: yukseltilmis,
-                  child: Text(
-                    '${idx + 1}',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: birincil),
+            ReorderableListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              buildDefaultDragHandles: yoneticiMi,
+              itemCount: _aktifRutin.hareketler.length,
+              onReorderItem: (oldIndex, newIndex) async {
+                if (!yoneticiMi) return;
+                final sirali = List<RutinHareketiModeli>.from(_aktifRutin.hareketler);
+                final tasinan = sirali.removeAt(oldIndex);
+                sirali.insert(newIndex, tasinan);
+
+                final indekslenmis = [
+                  for (int i = 0; i < sirali.length; i++) sirali[i].kopyala(siraIndeksi: i),
+                ];
+                await _rutiniKaydetVeSenkronizeEt(
+                  _aktifRutin.kopyala(hareketler: indekslenmis),
+                );
+              },
+              itemBuilder: (context, idx) {
+                final h = _aktifRutin.hareketler[idx];
+                return ListTile(
+                  key: ValueKey(h.id),
+                  dense: true,
+                  leading: CircleAvatar(
+                    radius: 13,
+                    backgroundColor: yukseltilmis,
+                    child: Text(
+                      '${idx + 1}',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: birincil),
+                    ),
                   ),
-                ),
-                title: Text(
-                  h.baslik,
-                  style: TextStyle(fontWeight: FontWeight.w600, color: metinBirincil, fontSize: 13),
-                ),
-                subtitle: Text(
-                  '${h.puan} Puan ${h.nesneGerektirirMi && h.beklenenNesneAdi != null ? '• 📦 ${h.beklenenNesneAdi}' : ''}',
-                  style: TextStyle(fontSize: 11, color: metinIkincil),
-                ),
-                trailing: (gorevEkleyebilirMi && _aktifRutin.hareketler.length > 1)
-                    ? IconButton(
-                        icon: Icon(Icons.delete_outline, size: 18, color: tehlike),
-                        tooltip: 'Görevi Sil',
-                        onPressed: () async {
-                          final kalanlar = List<RutinHareketiModeli>.from(_aktifRutin.hareketler)
-                            ..removeAt(idx);
-                          final guncel = _aktifRutin.kopyala(hareketler: kalanlar);
-                          await _rutiniKaydetVeSenkronizeEt(
-                            guncel,
-                            bildirimMesaji: '"${h.baslik}" görevi kaldırıldı.',
-                          );
-                        },
-                      )
-                    : null,
-              );
-            }),
+                  title: Text(
+                    h.baslik,
+                    style: TextStyle(fontWeight: FontWeight.w600, color: metinBirincil, fontSize: 13),
+                  ),
+                  subtitle: Text(
+                    '+${h.puan} Puan • ${h.kanitZorunluMu ? '📷 Kanıtlı' : '⚡ Hızlı Tik'}${h.nesneGerektirirMi && h.beklenenNesneAdi != null ? ' • 📦 ${h.beklenenNesneAdi}' : ''}',
+                    style: TextStyle(fontSize: 11, color: metinIkincil),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (gorevEkleyebilirMi)
+                        IconButton(
+                          icon: Icon(Icons.edit_outlined, size: 17, color: birincil),
+                          tooltip: 'Görevi Düzenle',
+                          onPressed: () => _gorevDuzenleDialogu(idx, h),
+                        ),
+                      if (gorevEkleyebilirMi && _aktifRutin.hareketler.length > 1)
+                        IconButton(
+                          icon: Icon(Icons.delete_outline, size: 18, color: tehlike),
+                          tooltip: 'Görevi Sil',
+                          onPressed: () async {
+                            final kalanlar = List<RutinHareketiModeli>.from(_aktifRutin.hareketler)
+                              ..removeAt(idx);
+                            final guncel = _aktifRutin.kopyala(hareketler: kalanlar);
+                            await _rutiniKaydetVeSenkronizeEt(
+                              guncel,
+                              bildirimMesaji: '"${h.baslik}" görevi kaldırıldı.',
+                            );
+                          },
+                        ),
+                      if (yoneticiMi) Icon(Icons.drag_handle, size: 18, color: metinIkincil),
+                    ],
+                  ),
+                );
+              },
+            ),
 
             Divider(color: kenarlik),
 
@@ -603,7 +557,7 @@ class _RutinAyarlariEkraniState extends ConsumerState<RutinAyarlariEkrani> {
 
             Divider(color: kenarlik),
 
-            // 4. KATILIMCILAR LİSTESİ
+            // 4. KATILIMCILAR & YÖNETİCİLİK DEVRETME
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Text(
@@ -620,8 +574,8 @@ class _RutinAyarlariEkraniState extends ConsumerState<RutinAyarlariEkrani> {
                   itemCount: uyeler.length,
                   itemBuilder: (context, index) {
                     final uye = uyeler[index];
-                    final buUyeYoneticiMi = _aktifRutin.yoneticiIdleri.contains(uye.kullaniciId) ||
-                        _aktifRutin.kurucuKullaniciId == uye.kullaniciId;
+                    final buUyeKurucuMu = _aktifRutin.kurucuKullaniciId == uye.kullaniciId;
+                    final buUyeYoneticiMi = _aktifRutin.yoneticiIdleri.contains(uye.kullaniciId) || buUyeKurucuMu;
 
                     return ListTile(
                       leading: CircleAvatar(
@@ -633,21 +587,67 @@ class _RutinAyarlariEkraniState extends ConsumerState<RutinAyarlariEkrani> {
                       ),
                       title: Text('@${uye.gorunenAd}', style: TextStyle(fontWeight: FontWeight.bold, color: metinBirincil)),
                       subtitle: Text('${uye.toplamPuan} Puan • 🔥 ${uye.mevcutSeri} Gün', style: TextStyle(color: metinIkincil)),
-                      trailing: buUyeYoneticiMi
-                          ? Chip(
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (buUyeYoneticiMi)
+                            Chip(
                               backgroundColor: birincil.withValues(alpha: 0.12),
                               side: BorderSide(color: birincil.withValues(alpha: 0.3)),
-                              label: Text('Yönetici', style: TextStyle(fontSize: 10, color: birincil, fontWeight: FontWeight.bold)),
-                            )
-                          : (yoneticiMi && uye.kullaniciId != uid)
-                              ? IconButton(
-                                  icon: Icon(Icons.remove_circle_outline, color: tehlike),
-                                  tooltip: 'Üyeyi Çıkar',
-                                  onPressed: () {
-                                    ref.read(topluRutinKontrolcusuSaglayici).uyeCikar(_aktifRutin.id, uye.kullaniciId);
-                                  },
-                                )
-                              : null,
+                              label: Text(
+                                buUyeKurucuMu ? 'Kurucu' : 'Yönetici',
+                                style: TextStyle(fontSize: 10, color: birincil, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          if (yoneticiMi && uye.kullaniciId != uid && !buUyeKurucuMu)
+                            PopupMenuButton<String>(
+                              icon: Icon(Icons.more_vert, color: metinIkincil),
+                              color: kartZemin,
+                              onSelected: (secim) async {
+                                if (secim == 'yonetici_degistir') {
+                                  final yeniYoneticiDurumu = !buUyeYoneticiMi;
+                                  final guncelYoneticiler = List<String>.from(_aktifRutin.yoneticiIdleri);
+                                  if (yeniYoneticiDurumu) {
+                                    if (!guncelYoneticiler.contains(uye.kullaniciId)) {
+                                      guncelYoneticiler.add(uye.kullaniciId);
+                                    }
+                                  } else {
+                                    guncelYoneticiler.remove(uye.kullaniciId);
+                                  }
+                                  setState(() {
+                                    _aktifRutin = _aktifRutin.kopyala(yoneticiIdleri: guncelYoneticiler);
+                                  });
+                                  await ref.read(topluRutinKontrolcusuSaglayici).uyeYoneticiDurumuDegistir(
+                                        rutinId: _aktifRutin.id,
+                                        uyeId: uye.kullaniciId,
+                                        yoneticiYap: yeniYoneticiDurumu,
+                                      );
+                                } else if (secim == 'cikar') {
+                                  await ref.read(topluRutinKontrolcusuSaglayici).uyeCikar(
+                                        _aktifRutin.id,
+                                        uye.kullaniciId,
+                                      );
+                                }
+                              },
+                              itemBuilder: (_) => [
+                                PopupMenuItem(
+                                  value: 'yonetici_degistir',
+                                  child: Text(
+                                    buUyeYoneticiMi ? 'Yöneticiliği Kaldır' : 'Yönetici Yap 👑',
+                                    style: TextStyle(color: metinBirincil, fontSize: 13),
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value: 'cikar',
+                                  child: Text(
+                                    'Üyeyi Çıkar',
+                                    style: TextStyle(color: tehlike, fontSize: 13),
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
                     );
                   },
                 );
@@ -658,7 +658,6 @@ class _RutinAyarlariEkraniState extends ConsumerState<RutinAyarlariEkrani> {
 
             const SizedBox(height: 20),
 
-            // 5. RUTİNDEN AYRIL BUTONU
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: ElevatedButton.icon(

@@ -6,6 +6,13 @@ import 'package:http/http.dart' as http;
 import '../../../cekirdek/hatalar/merkezi_kaydedici.dart';
 import '../../../cekirdek/sabitler/gizli_anahtarlar.dart';
 
+/// Fotoğraf doğrulama yolu (Yol 1: Doğal Nesne, Yol 2: Canlı Jest, Yol 3: Sosyal Onay).
+enum DogrulamaYolu {
+  dogalNesne,
+  canliJest,
+  sosyalOnay,
+}
+
 /// Yapay zeka fotoğraf analizi sonucunu temsil eden model.
 class YapayZekaDogrulamaSonucu {
   final bool onaylandiMi;
@@ -13,7 +20,7 @@ class YapayZekaDogrulamaSonucu {
   final bool jestTespitEdildiMi;
   final double guvenSkoru;
   final String aciklama;
-  final bool sosyalFallbackMi; // Ağ veya API hatasında kullanıcıyı kilitlemeyen güven modu
+  final bool sosyalFallbackMi;
 
   const YapayZekaDogrulamaSonucu({
     required this.onaylandiMi,
@@ -29,40 +36,34 @@ class YapayZekaDogrulamaSonucu {
       onaylandiMi: true,
       eylemTespitEdildiMi: true,
       jestTespitEdildiMi: true,
-      guvenSkoru: 0.8,
+      guvenSkoru: 0.85,
       aciklama: aciklama,
       sosyalFallbackMi: true,
     );
   }
-
-  factory YapayZekaDogrulamaSonucu.varsayilanBasarisiz(String hataMesaji) {
-    return YapayZekaDogrulamaSonucu(
-      onaylandiMi: false,
-      eylemTespitEdildiMi: false,
-      jestTespitEdildiMi: false,
-      guvenSkoru: 0.0,
-      aciklama: hataMesaji,
-      sosyalFallbackMi: false,
-    );
-  }
 }
 
-/// Gemini Flash Multimodal API kullanarak nesneleri ve jestleri şimşek hızında doğrulayan servis.
+/// Gemini Flash Multimodal API ile 3-Yol Doğrulama ve Masumiyet Karinesi uygulayan servis.
 class YapayZekaDogrulamaServisi {
-  /// Fotoğraf baytlarını ve görev/nesne/jest bilgilerini Gemini Flash'a gönderip inceler.
+  /// Fotoğraf baytlarını seçilen doğrulama yoluna göre çelişkisiz şekilde inceler.
   Future<YapayZekaDogrulamaSonucu> fotografiDenetle({
     required Uint8List fotoBaytlari,
     required String rutinBasligi,
     required String gorevBasligi,
+    required DogrulamaYolu yol,
     String? beklenenNesne,
     String? istenenJest,
-    bool kurtarmaJestiMi = false,
   }) async {
+    if (yol == DogrulamaYolu.sosyalOnay) {
+      return YapayZekaDogrulamaSonucu.sosyalFallback(
+        'Sosyal onay yoluyla grubun değerlendirmesine sunularak onaylandı ✅',
+      );
+    }
+
     final apiAnahtari = GizliAnahtarlar.geminiApiKey;
     if (apiAnahtari.isEmpty || apiAnahtari.contains('BURAYA')) {
-      // API anahtarı girilmemişse kullanıcıyı engelleme, sosyal onaya devret
       return YapayZekaDogrulamaSonucu.sosyalFallback(
-        'Gemini API anahtarı tanımlanmamış, kanıt grubun denetimine bırakılarak onaylandı ✅',
+        'Kanıt grubun denetimine bırakılarak onaylandı ✅',
       );
     }
 
@@ -71,30 +72,13 @@ class YapayZekaDogrulamaServisi {
     );
 
     final resimBase64 = base64Encode(fotoBaytlari);
-
-    final komutIstemi = '''
-Sen motive edici, kullanıcı dostu bir sağlık ve spor denetçisisin.
-Kullanıcının kanıt fotoğrafını incele.
-
-Görev Bilgisi:
-- Rutin: "$rutinBasligi"
-- Yapılan Hareket/Görev: "$gorevBasligi"
-${beklenenNesne != null && !kurtarmaJestiMi ? '- Beklenen Nesne/Bağlam: "$beklenenNesne"' : ''}
-${istenenJest != null ? '- İstenen Canlı Poz/Jest: "$istenenJest"' : ''}
-${kurtarmaJestiMi ? '- Not: Kullanıcı nesne yanında olmadığı için canlı jest ile tamamlama seçeneğini kullandı.' : ''}
-
-Kural ve Tolerans:
-1. Kullanıcıyı haksız yere reddetme. Amacımız stüdyo fotoğrafı çekmek değil, günlük motivasyondur.
-2. Fotoğraf tamamen boş bir duvar, tavan, siyah ekran veya belirgin bir aldatmaca DEĞİLSE; fotoğrafta ilgili nesne (fırça, bardak, kitap vb.) veya spor çabası/jesti görünüyorsa ONAYLA.
-
-Cevabını YALNIZCA geçerli bir JSON olarak ver. Markdown etiketi ekleme.
-Format:
-{
-  "onaylandiMi": true,
-  "guvenSkoru": 0.95,
-  "aciklama": "Harika! Görev başarıyla doğrulandı."
-}
-''';
+    final komutIstemi = _promptOlustur(
+      rutinBasligi: rutinBasligi,
+      gorevBasligi: gorevBasligi,
+      yol: yol,
+      beklenenNesne: beklenenNesne,
+      istenenJest: istenenJest,
+    );
 
     final istekGovdesi = jsonEncode({
       "contents": [
@@ -111,7 +95,7 @@ Format:
         }
       ],
       "generationConfig": {
-        "temperature": 0.2,
+        "temperature": 0.1,
         "response_mime_type": "application/json",
       }
     });
@@ -123,7 +107,7 @@ Format:
             headers: {'Content-Type': 'application/json'},
             body: istekGovdesi,
           )
-          .timeout(const Duration(seconds: 4)); // 4 saniye içinde dönmezse fallback
+          .timeout(const Duration(seconds: 4));
 
       if (yanit.statusCode == 200) {
         final cozulmus = jsonDecode(yanit.body);
@@ -144,16 +128,60 @@ Format:
         }
       }
 
-      // 200 dışı kodlarda veya ayrıştırma hatasında çökme, sosyal güven moduna devret
       return YapayZekaDogrulamaSonucu.sosyalFallback(
-        'Yapay zeka ağı meşgul, kanıt grubun denetimine bırakılarak onaylandı ✅',
+        'Yapay zeka meşgul, kanıt grubun denetimine bırakılarak onaylandı ✅',
       );
     } catch (hata, yiginIzi) {
-      MerkeziKaydedici.hataYaz('Gemini Flash doğrulama çağrısında hata, fallback devreye girdi', hata: hata, yiginIzi: yiginIzi);
-      // Ağ hatasında kullanıcıyı asla kilitleme
+      MerkeziKaydedici.hataYaz('Gemini Flash çağrısında hata, sosyal fallback devreye girdi', hata: hata, yiginIzi: yiginIzi);
       return YapayZekaDogrulamaSonucu.sosyalFallback(
         'Bağlantı zayıf, kanıt grubun denetimine bırakılarak onaylandı ✅',
       );
     }
+  }
+
+  String _promptOlustur({
+    required String rutinBasligi,
+    required String gorevBasligi,
+    required DogrulamaYolu yol,
+    String? beklenenNesne,
+    String? istenenJest,
+  }) {
+    if (yol == DogrulamaYolu.dogalNesne) {
+      return '''
+Sen kullanıcı dostu, motive edici bir alışkanlık denetçisisin.
+Kullanıcı "$rutinBasligi" rutinindeki "$gorevBasligi" görevi için doğal nesne/ortam fotoğrafı çekti.
+Beklenen nesne veya ortam: "${beklenenNesne ?? gorevBasligi}".
+
+KESİN KURALLAR (MASUMİYET KARİNESİ):
+1. Kullanıcıdan el jesti veya selfie İSTEME. Sadece nesne/ortam fotoğrafı beklenmektedir.
+2. Yalnızca fotoğraf %100 bariz hile ise (tamamen kapkara/kapatılmış kamera, boş düz tavan/duvar, başka ekrandan çekilmiş fotoğraf) "onaylandiMi": false dön.
+3. Işık azsa, açı darsa veya emin olamıyorsan DAİMA "onaylandiMi": true dön. Asla bahane uydurma.
+
+YALNIZCA geçerli JSON dön:
+{
+  "onaylandiMi": true,
+  "guvenSkoru": 0.95,
+  "aciklama": "Harika! Nesne başarıyla doğrulandı."
+}
+''';
+    }
+
+    return '''
+Sen kullanıcı dostu, motive edici bir alışkanlık denetçisisin.
+Kullanıcı "$rutinBasligi" rutinindeki "$gorevBasligi" görevini BİTİRDİKTEN SONRA kanıt olarak canlı el pozu/selfie çekti.
+İstenen canlı poz: "${istenenJest ?? '✌️ Zafer Pozu / El İşareti'}".
+
+KESİN KURALLAR (MASUMİYET KARİNESİ):
+1. Fotoğrafta kullanıcının "$gorevBasligi" hareketini o anda yapıyor olmasını KESİNLİKLE ARAMA! ("squat yapmıyor", "spor ortamı değil" gibi bahanelerle ASLA reddetme!)
+2. Kullanıcının sadece canlı bir el/yüz/poz çektiğini doğrula. Kameranın önü kapalı değilse, kapkara ekran, boş tavan/duvar veya başka bir ekrandan çekilmiş sahte fotoğraf değilse DAİMA ONAYLA.
+3. Şüphede kaldığın, bulanık veya kısmi kadraj olan her durumda DAİMA "onaylandiMi": true dön.
+
+YALNIZCA geçerli JSON dön:
+{
+  "onaylandiMi": true,
+  "guvenSkoru": 0.95,
+  "aciklama": "Harika poz! Görev başarıyla doğrulandı."
+}
+''';
   }
 }

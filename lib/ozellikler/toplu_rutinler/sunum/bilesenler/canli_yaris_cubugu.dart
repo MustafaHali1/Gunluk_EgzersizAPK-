@@ -5,15 +5,21 @@ import '../../../../cekirdek/tema/uygulama_renkleri.dart';
 import '../kontrolculer/rutin_yaris_kontrolcusu.dart';
 
 /// Rutin detayında ve sohbetin en tepesinde sabit kalan canlı yarış panosu.
-/// Renkler doğrudan UygulamaRenkleri sınıfından çağrılır.
+/// Canlı lideri, kalan süreyi gösterir ve dokunulunca Liderlik sekmesine götürür.
 class CanliYarisCubugu extends StatelessWidget {
   final Map<String, dynamic>? yarisVerisi;
+  final String? liderAdi;
+  final int? liderPuani;
   final VoidCallback onYarisBaslatTiklandi;
+  final VoidCallback? onLiderligeGitTiklandi;
 
   const CanliYarisCubugu({
     super.key,
     required this.yarisVerisi,
+    this.liderAdi,
+    this.liderPuani,
     required this.onYarisBaslatTiklandi,
+    this.onLiderligeGitTiklandi,
   });
 
   @override
@@ -26,7 +32,7 @@ class CanliYarisCubugu extends StatelessWidget {
     if (yarisVerisi == null) {
       return Container(
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: kartZemin,
           borderRadius: BorderRadius.circular(14),
@@ -42,6 +48,7 @@ class CanliYarisCubugu extends StatelessWidget {
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: metinBirincil),
               ),
             ),
+            const SizedBox(width: 8),
             ElevatedButton(
               onPressed: onYarisBaslatTiklandi,
               style: ElevatedButton.styleFrom(
@@ -60,66 +67,77 @@ class CanliYarisCubugu extends StatelessWidget {
 
     final baslik = yarisVerisi!['baslik'] as String? ?? 'Süreli Yarış';
     final kalanSure = RutinYarisKontrolcusu.kalanSureMetni(yarisVerisi);
+    final liderMetni = (liderAdi != null && liderAdi!.isNotEmpty)
+        ? ' • Lider: @$liderAdi 🥇 (${liderPuani ?? 0}P)'
+        : '';
 
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            kupaAltin,
-            kupaAltin.withValues(alpha: 0.85),
+    return InkWell(
+      onTap: onLiderligeGitTiklandi,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              kupaAltin,
+              kupaAltin.withValues(alpha: 0.85),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: [
+            BoxShadow(
+              color: kupaAltin.withValues(alpha: 0.25),
+              blurRadius: 6,
+              offset: const Offset(0, 3),
+            ),
           ],
         ),
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [
-          BoxShadow(
-            color: kupaAltin.withValues(alpha: 0.25),
-            blurRadius: 6,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          const Text('🏁', style: TextStyle(fontSize: 22)),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  baslik,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
+        child: Row(
+          children: [
+            const Text('🏁', style: TextStyle(fontSize: 22)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    baslik,
+                    style: const TextStyle(
+                      color: Colors.black87,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-                Text(
-                  kalanSure,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
+                  Text(
+                    '$kalanSure$liderMetni',
+                    style: const TextStyle(
+                      color: Colors.black87,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: Colors.black26,
-              borderRadius: BorderRadius.circular(6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: const Text(
+                'Podyum ➔',
+                style: TextStyle(color: Colors.black87, fontSize: 11, fontWeight: FontWeight.bold),
+              ),
             ),
-            child: const Text(
-              'Liderlik Podyumu ➔',
-              style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -112,6 +112,20 @@ class YerelBildirimServisi {
     }
   }
 
+  /// Akşam seri kurtarma uyarısını iptal eder (gün tamamlandığında gereksiz çalmasın).
+  Future<void> aksamSeriUyarisiIptalEt() async {
+    try {
+      await baslat();
+      await _eklenti.cancel(id: aksamSeriBildirimId);
+    } catch (_) {}
+  }
+
+  /// Gece sessizliği (22:00 - 08:00) içinde olunup olunmadığını kontrol eder.
+  static bool geceSessizligindeMi([DateTime? zaman]) {
+    final saat = (zaman ?? DateTime.now()).hour;
+    return saat >= 22 || saat < 8;
+  }
+
   tz.TZDateTime _sonrakiSaatZamani(int saat, int dakika) {
     final simdi = tz.TZDateTime.now(tz.local);
     var planlanan = tz.TZDateTime(tz.local, simdi.year, simdi.month, simdi.day, saat, dakika);

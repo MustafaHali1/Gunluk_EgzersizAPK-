@@ -115,12 +115,36 @@ class KanitKartiBileseni extends StatelessWidget {
               ),
             ),
 
-          // İstenen Dinamik Poz ve Geri Bildirim
+          // İstenen Dinamik Poz, Kanıt Damgası ve Geri Bildirim
           Padding(
             padding: const EdgeInsets.all(10),
-            child: Text(
-              '🎯 Görev: ${kanit.istenenDinamikPoz}\n💬 AI: ${kanit.aiGeriBildirimi}',
-              style: TextStyle(fontSize: 12, color: metinBirincil),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (kanit.kanitDamgasi.isNotEmpty) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    margin: const EdgeInsets.only(bottom: 6),
+                    decoration: BoxDecoration(
+                      color: UygulamaRenkleri.yukseltilmisZemin(context),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: kenarlik),
+                    ),
+                    child: Text(
+                      kanit.kanitDamgasi,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: UygulamaRenkleri.birincil(context),
+                      ),
+                    ),
+                  ),
+                ],
+                Text(
+                  '🎯 Görev: ${kanit.istenenDinamikPoz}\n💬 AI: ${kanit.aiGeriBildirimi}',
+                  style: TextStyle(fontSize: 12, color: metinBirincil),
+                ),
+              ],
             ),
           ),
 

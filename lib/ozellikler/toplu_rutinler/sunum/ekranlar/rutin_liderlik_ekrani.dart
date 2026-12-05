@@ -3,10 +3,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../cekirdek/tema/uygulama_renkleri.dart';
+import '../../alan/rutin_hareketi_modeli.dart';
 import '../../alan/toplu_rutin_modeli.dart';
 import '../kontrolculer/grup_kontrolcusu.dart';
 
-/// Rutin katılımcılarının liderlik podyumu, puan tablosu ve açılıştan beri devamlılık (örn. 20/20 gün) ekranı.
+/// Rutin katılımcılarının liderlik podyumu, kupa vitrini, açılıştan beri devamlılık (20/20 gün)
+/// ve haftalık Pzt-Paz devamlılık matrisi ekranı.
 /// Renkler doğrudan UygulamaRenkleri sınıfından çağrılır (Thin UI).
 class RutinLiderlikEkrani extends ConsumerWidget {
   final TopluRutinModeli rutin;
@@ -16,18 +18,31 @@ class RutinLiderlikEkrani extends ConsumerWidget {
     required this.rutin,
   });
 
+  static const _gunAdlari = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+
+  /// İçinde bulunulan haftanın Pazartesi'den Pazar'a kadar YYYY-MM-DD anahtarlarını üretir.
+  List<String> _buHaftaninGunAnahtarlari() {
+    final bugun = DateTime.now();
+    final pazartesi = bugun.subtract(Duration(days: bugun.weekday - 1));
+    return List.generate(7, (i) => RutinHareketiModeli.tarihAnahtari(pazartesi.add(Duration(days: i))));
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final uyelerAsync = ref.watch(rutinUyeleriSaglayici(rutin.id));
     final toplamGun = rutin.acilisindanBeriGecenGun > 0 ? rutin.acilisindanBeriGecenGun : 1;
+    final aktifYarisVarMi = rutin.aktifYaris != null && rutin.aktifYaris!['tamamlandiMi'] != true;
 
     final birincil = UygulamaRenkleri.birincil(context);
     final kartZemin = UygulamaRenkleri.kartZemini(context);
     final arkaPlan = UygulamaRenkleri.arkaPlan(context);
     final metinBirincil = UygulamaRenkleri.metinBirincil(context);
     final metinIkincil = UygulamaRenkleri.metinIkincil(context);
+    final kenarlik = UygulamaRenkleri.kenarlik(context);
     final kupaAltin = UygulamaRenkleri.kupa(context);
     final basari = UygulamaRenkleri.basariRengi(context);
+
+    final haftaAnahtarlari = _buHaftaninGunAnahtarlari();
 
     return Container(
       color: arkaPlan,
@@ -39,9 +54,12 @@ class RutinLiderlikEkrani extends ConsumerWidget {
             );
           }
 
-          // Üyeleri puana ve seriye göre sırala
           final siraliUyeler = List.of(uyeler)
             ..sort((a, b) {
+              if (aktifYarisVarMi) {
+                final yarisFarki = b.yarisPuani.compareTo(a.yarisPuani);
+                if (yarisFarki != 0) return yarisFarki;
+              }
               final puanFarki = b.toplamPuan.compareTo(a.toplamPuan);
               if (puanFarki != 0) return puanFarki;
               return b.mevcutSeri.compareTo(a.mevcutSeri);
@@ -57,7 +75,7 @@ class RutinLiderlikEkrani extends ConsumerWidget {
                   gradient: LinearGradient(
                     colors: [
                       birincil,
-                      birincil.withValues(alpha: 0.8),
+                      birincil.withValues(alpha: 0.78),
                     ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -78,9 +96,9 @@ class RutinLiderlikEkrani extends ConsumerWidget {
                       children: [
                         Icon(Icons.emoji_events, color: kupaAltin, size: 22),
                         const SizedBox(width: 8),
-                        const Text(
-                          'LİDERLİK PODYUMU',
-                          style: TextStyle(
+                        Text(
+                          aktifYarisVarMi ? 'YARIŞ LİDERLİK PODYUMU' : 'LİDERLİK PODYUMU',
+                          style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
                             fontSize: 15,
@@ -95,11 +113,11 @@ class RutinLiderlikEkrani extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         if (siraliUyeler.length > 1)
-                          _podyumBasamagi(siraliUyeler[1], 2, const Color(0xFF94A3B8), 75),
+                          _podyumBasamagi(siraliUyeler[1], 2, const Color(0xFF94A3B8), 75, aktifYarisVarMi),
                         if (siraliUyeler.isNotEmpty)
-                          _podyumBasamagi(siraliUyeler[0], 1, kupaAltin, 100),
+                          _podyumBasamagi(siraliUyeler[0], 1, kupaAltin, 100, aktifYarisVarMi),
                         if (siraliUyeler.length > 2)
-                          _podyumBasamagi(siraliUyeler[2], 3, const Color(0xFFD97706), 65),
+                          _podyumBasamagi(siraliUyeler[2], 3, const Color(0xFFD97706), 65, aktifYarisVarMi),
                       ],
                     ),
                   ],
@@ -123,7 +141,7 @@ class RutinLiderlikEkrani extends ConsumerWidget {
                       ),
                     ),
                     Text(
-                      'Toplam $toplamGun Gün',
+                      'Açılıştan Beri $toplamGun Gün',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -135,7 +153,7 @@ class RutinLiderlikEkrani extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
 
-              // KATILIMCI ORAN KARTLARI
+              // KATILIMCI ORAN & KUPA KARTLARI
               ...siraliUyeler.asMap().entries.map((entry) {
                 final sira = entry.key + 1;
                 final uye = entry.value;
@@ -173,13 +191,38 @@ class RutinLiderlikEkrani extends ConsumerWidget {
                             ),
                             const SizedBox(width: 10),
                             Expanded(
-                              child: Text(
-                                '@${uye.gorunenAd}',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                  color: metinBirincil,
-                                ),
+                              child: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      '@${uye.gorunenAd}',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 14,
+                                        color: metinBirincil,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (uye.kupaSayisi > 0) ...[
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: kupaAltin.withValues(alpha: 0.16),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        '🏆 ${uye.kupaSayisi}',
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.bold,
+                                          color: kupaAltin,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                             Text(
@@ -213,7 +256,9 @@ class RutinLiderlikEkrani extends ConsumerWidget {
                               style: TextStyle(fontSize: 11, color: metinIkincil),
                             ),
                             Text(
-                              '${uye.toplamPuan} Puan',
+                              aktifYarisVarMi
+                                  ? '🏁 Yarış: ${uye.yarisPuani}P • Toplam: ${uye.toplamPuan}P'
+                                  : '${uye.toplamPuan} Puan',
                               style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: metinIkincil),
                             ),
                           ],
@@ -223,6 +268,86 @@ class RutinLiderlikEkrani extends ConsumerWidget {
                   ),
                 );
               }),
+
+              const SizedBox(height: 22),
+
+              // HAFTALIK DEVAMLILIK MATRİSİ (Pzt - Paz)
+              Text(
+                'Bu Haftanın Devamlılık Matrisi (Pzt - Paz)',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: metinBirincil),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: kartZemin,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: kenarlik),
+                ),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(flex: 3, child: SizedBox()),
+                        ..._gunAdlari.map(
+                          (g) => Expanded(
+                            child: Text(
+                              g,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                                color: metinIkincil,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    ...siraliUyeler.map((uye) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: Text(
+                                '@${uye.gorunenAd}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: metinBirincil,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            ...haftaAnahtarlari.map((gunKey) {
+                              final yaptiMi = uye.haftalikTamamlananGunler.contains(gunKey);
+                              return Expanded(
+                                child: Center(
+                                  child: Container(
+                                    width: 18,
+                                    height: 18,
+                                    decoration: BoxDecoration(
+                                      color: yaptiMi ? basari : kenarlik.withValues(alpha: 0.4),
+                                      borderRadius: BorderRadius.circular(5),
+                                    ),
+                                    child: yaptiMi
+                                        ? const Icon(Icons.check, size: 12, color: Colors.white)
+                                        : null,
+                                  ),
+                                ),
+                              );
+                            }),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
             ],
           );
         },
@@ -232,7 +357,14 @@ class RutinLiderlikEkrani extends ConsumerWidget {
     );
   }
 
-  Widget _podyumBasamagi(dynamic uye, int sira, Color renk, double yukseklik) {
+  Widget _podyumBasamagi(
+    dynamic uye,
+    int sira,
+    Color renk,
+    double yukseklik,
+    bool yarisModu,
+  ) {
+    final gosterilenPuan = yarisModu ? uye.yarisPuani : uye.toplamPuan;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -246,6 +378,11 @@ class RutinLiderlikEkrani extends ConsumerWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
+        if (uye.kupaSayisi > 0)
+          Text(
+            '🏆 ${uye.kupaSayisi}',
+            style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.bold),
+          ),
         const SizedBox(height: 4),
         Container(
           width: 72,
@@ -274,7 +411,7 @@ class RutinLiderlikEkrani extends ConsumerWidget {
                 ),
               ),
               Text(
-                '${uye.toplamPuan}P',
+                '${gosterilenPuan}P',
                 style: const TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.bold,

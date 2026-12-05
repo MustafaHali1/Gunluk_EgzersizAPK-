@@ -8,6 +8,7 @@ class TopluRutinModeli {
   final String baslik; // "Sabah Canlanma & Su"
   final String aciklama;
   final String kategori; // Sabah, Fitness, Esneme, Gece, Sağlık, Zihin
+  final String zamanBlogu; // 'sabah', 'ogle', 'aksam', 'serbest'
   final String davetKodu; // 6 haneli benzersiz davet kodu
   final String kurucuKullaniciId;
   final List<String> yoneticiIdleri;
@@ -15,10 +16,11 @@ class TopluRutinModeli {
   final List<String> hedefGunler; // '1' (Pzt) ... '7' (Paz)
   final List<RutinHareketiModeli> hareketler; // Alt egzersizler listesi
   final Map<String, dynamic>? sabitlenmisMesaj; // Sohbette başa sabitlenen mesaj
-  final Map<String, dynamic>? aktifYaris; // 7/10/30 günlük süreli yarış panosu
+  final Map<String, dynamic>? aktifYaris; // Ayarlanabilir süreli yarış panosu
   final bool yalnizcaYoneticiHareketEkleyebilir;
   final bool yalnizcaYoneticiDuzenleyebilir;
   final int mevcutSeriGun;
+  final String? sonGrupTamamlanmaTarihi; // YYYY-MM-DD (%100 grup kutlaması tekrarını önler)
   final DateTime olusturulmaTarihi;
 
   const TopluRutinModeli({
@@ -26,6 +28,7 @@ class TopluRutinModeli {
     required this.baslik,
     this.aciklama = '',
     this.kategori = 'Sabah',
+    this.zamanBlogu = 'serbest',
     required this.davetKodu,
     required this.kurucuKullaniciId,
     this.yoneticiIdleri = const [],
@@ -37,6 +40,7 @@ class TopluRutinModeli {
     this.yalnizcaYoneticiHareketEkleyebilir = false,
     this.yalnizcaYoneticiDuzenleyebilir = true,
     this.mevcutSeriGun = 0,
+    this.sonGrupTamamlanmaTarihi,
     required this.olusturulmaTarihi,
   });
 
@@ -44,6 +48,18 @@ class TopluRutinModeli {
   int get acilisindanBeriGecenGun {
     final fark = DateTime.now().difference(olusturulmaTarihi).inDays;
     return fark <= 0 ? 1 : fark + 1;
+  }
+
+  /// Tüm üyelerin bugünkü ortak tamamlanma yüzdesini (0-100) hesaplar.
+  int ortakTamamlanmaYuzdesi([DateTime? referansTarih]) {
+    if (hareketler.isEmpty || uyeIdleri.isEmpty) return 0;
+    int toplamTamamlanan = 0;
+    for (final h in hareketler) {
+      toplamTamamlanan += h.bugunTamamlayanlar(referansTarih).length;
+    }
+    final maks = hareketler.length * uyeIdleri.length;
+    if (maks <= 0) return 0;
+    return ((toplamTamamlanan / maks) * 100).round().clamp(0, 100);
   }
 
   factory TopluRutinModeli.haritadan(Map<String, dynamic> harita, String id) {
@@ -58,6 +74,7 @@ class TopluRutinModeli {
       baslik: harita['baslik'] as String? ?? '',
       aciklama: harita['aciklama'] as String? ?? '',
       kategori: harita['kategori'] as String? ?? 'Sabah',
+      zamanBlogu: harita['zamanBlogu'] as String? ?? 'serbest',
       davetKodu: harita['davetKodu'] as String? ?? '',
       kurucuKullaniciId: harita['kurucuKullaniciId'] as String? ?? '',
       yoneticiIdleri: List<String>.from(harita['yoneticiIdleri'] as List? ?? []),
@@ -72,7 +89,8 @@ class TopluRutinModeli {
           : null,
       yalnizcaYoneticiHareketEkleyebilir: harita['yalnizcaYoneticiHareketEkleyebilir'] as bool? ?? false,
       yalnizcaYoneticiDuzenleyebilir: harita['yalnizcaYoneticiDuzenleyebilir'] as bool? ?? true,
-      mevcutSeriGun: harita['mevcutSeriGun'] as int? ?? 0,
+      mevcutSeriGun: (harita['mevcutSeriGun'] as num?)?.toInt() ?? 0,
+      sonGrupTamamlanmaTarihi: harita['sonGrupTamamlanmaTarihi'] as String?,
       olusturulmaTarihi: harita['olusturulmaTarihi'] != null
           ? DateTime.tryParse(harita['olusturulmaTarihi'].toString()) ?? DateTime.now()
           : DateTime.now(),
@@ -84,6 +102,7 @@ class TopluRutinModeli {
       'baslik': baslik,
       'aciklama': aciklama,
       'kategori': kategori,
+      'zamanBlogu': zamanBlogu,
       'davetKodu': davetKodu,
       'kurucuKullaniciId': kurucuKullaniciId,
       'yoneticiIdleri': yoneticiIdleri,
@@ -95,6 +114,7 @@ class TopluRutinModeli {
       'yalnizcaYoneticiHareketEkleyebilir': yalnizcaYoneticiHareketEkleyebilir,
       'yalnizcaYoneticiDuzenleyebilir': yalnizcaYoneticiDuzenleyebilir,
       'mevcutSeriGun': mevcutSeriGun,
+      'sonGrupTamamlanmaTarihi': sonGrupTamamlanmaTarihi,
       'olusturulmaTarihi': olusturulmaTarihi.toIso8601String(),
     };
   }
@@ -103,6 +123,7 @@ class TopluRutinModeli {
     String? baslik,
     String? aciklama,
     String? kategori,
+    String? zamanBlogu,
     String? davetKodu,
     List<String>? yoneticiIdleri,
     List<String>? uyeIdleri,
@@ -115,12 +136,14 @@ class TopluRutinModeli {
     bool? yalnizcaYoneticiHareketEkleyebilir,
     bool? yalnizcaYoneticiDuzenleyebilir,
     int? mevcutSeriGun,
+    String? sonGrupTamamlanmaTarihi,
   }) {
     return TopluRutinModeli(
       id: id,
       baslik: baslik ?? this.baslik,
       aciklama: aciklama ?? this.aciklama,
       kategori: kategori ?? this.kategori,
+      zamanBlogu: zamanBlogu ?? this.zamanBlogu,
       davetKodu: davetKodu ?? this.davetKodu,
       kurucuKullaniciId: kurucuKullaniciId,
       yoneticiIdleri: yoneticiIdleri ?? this.yoneticiIdleri,
@@ -132,6 +155,7 @@ class TopluRutinModeli {
       yalnizcaYoneticiHareketEkleyebilir: yalnizcaYoneticiHareketEkleyebilir ?? this.yalnizcaYoneticiHareketEkleyebilir,
       yalnizcaYoneticiDuzenleyebilir: yalnizcaYoneticiDuzenleyebilir ?? this.yalnizcaYoneticiDuzenleyebilir,
       mevcutSeriGun: mevcutSeriGun ?? this.mevcutSeriGun,
+      sonGrupTamamlanmaTarihi: sonGrupTamamlanmaTarihi ?? this.sonGrupTamamlanmaTarihi,
       olusturulmaTarihi: olusturulmaTarihi,
     );
   }

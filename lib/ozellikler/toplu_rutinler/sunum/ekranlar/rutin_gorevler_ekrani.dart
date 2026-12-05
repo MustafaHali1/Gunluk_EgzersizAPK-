@@ -6,18 +6,22 @@ import '../../../../cekirdek/tema/uygulama_renkleri.dart';
 import '../../alan/toplu_rutin_modeli.dart';
 import '../../alan/rutin_hareketi_modeli.dart';
 import '../bilesenler/canli_yaris_cubugu.dart';
+import '../bilesenler/gorev_ekle_duzenle_dialogu.dart';
+import '../bilesenler/yaris_baslatma_dialogu.dart';
 import '../kontrolculer/grup_kontrolcusu.dart';
 import '../kontrolculer/rutin_yaris_kontrolcusu.dart';
 import 'kanit_kamera_ekrani.dart';
 
-/// Rutin içerisindeki görevlerin/hareketlerin listelendiği ve kanıt yolunun başlatıldığı bağımsız ekran.
+/// Rutin içerisindeki görevlerin listelendiği, hızlı tik veya kameralı kanıt yolunun başlatıldığı ekran.
 /// Renkler doğrudan UygulamaRenkleri sınıfından çağrılır (Thin UI kuralı).
 class RutinGorevlerEkrani extends ConsumerWidget {
   final TopluRutinModeli rutin;
+  final VoidCallback? onLiderligeGit;
 
   const RutinGorevlerEkrani({
     super.key,
     required this.rutin,
+    this.onLiderligeGit,
   });
 
   void _kameraAc(BuildContext context, RutinHareketiModeli hareket) {
@@ -32,188 +36,24 @@ class RutinGorevlerEkrani extends ConsumerWidget {
     );
   }
 
-  void _yeniGorevEkleDialogu(BuildContext context, WidgetRef ref) {
-    final baslikController = TextEditingController();
-    String tur = 'kontrol';
-    int puan = 15;
-    bool nesneGerekli = false;
-    final nesneController = TextEditingController();
-
-    final birincil = UygulamaRenkleri.birincil(context);
-    final birincilMetin = UygulamaRenkleri.birincilUzeriMetin(context);
-    final kartZemin = UygulamaRenkleri.kartZemini(context);
-    final metinBirincil = UygulamaRenkleri.metinBirincil(context);
-    final metinIkincil = UygulamaRenkleri.metinIkincil(context);
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDState) => AlertDialog(
-          backgroundColor: kartZemin,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Text(
-            'Rutine Yeni Görev Ekle',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: metinBirincil),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: baslikController,
-                  style: TextStyle(color: metinBirincil),
-                  decoration: const InputDecoration(labelText: 'Görev Adı (örn: 20 Şınav)'),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: tur,
-                  dropdownColor: kartZemin,
-                  style: TextStyle(color: metinBirincil, fontSize: 14),
-                  decoration: const InputDecoration(labelText: 'Ölçüm Türü'),
-                  items: [
-                    DropdownMenuItem(value: 'kontrol', child: Text('☑️ Kontrol / Tamamlandı', style: TextStyle(color: metinBirincil))),
-                    DropdownMenuItem(value: 'sureli', child: Text('⏱️ Süre Bazlı (Saniye)', style: TextStyle(color: metinBirincil))),
-                    DropdownMenuItem(value: 'tekrarli', child: Text('🔢 Tekrar Bazlı', style: TextStyle(color: metinBirincil))),
-                  ],
-                  onChanged: (v) => setDState(() => tur = v ?? 'kontrol'),
-                ),
-                const SizedBox(height: 12),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  activeThumbColor: birincil,
-                  title: Text('Doğal Nesne Var mı?', style: TextStyle(color: metinBirincil, fontSize: 14)),
-                  subtitle: Text('Kitap, su bardağı, dambıl vb.', style: TextStyle(color: metinIkincil, fontSize: 12)),
-                  value: nesneGerekli,
-                  onChanged: (v) => setDState(() => nesneGerekli = v),
-                ),
-                if (nesneGerekli)
-                  TextField(
-                    controller: nesneController,
-                    style: TextStyle(color: metinBirincil),
-                    decoration: const InputDecoration(
-                      labelText: 'Beklenen Nesne Adı (örn: Kitap)',
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text('Vazgeç', style: TextStyle(color: metinIkincil)),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final ad = baslikController.text.trim();
-                if (ad.isEmpty) return;
-
-                Navigator.pop(ctx);
-                final yeniHareket = RutinHareketiModeli(
-                  id: 'h_${DateTime.now().millisecondsSinceEpoch}',
-                  baslik: ad,
-                  tur: tur,
-                  puan: puan,
-                  nesneGerektirirMi: nesneGerekli,
-                  beklenenNesneAdi: nesneGerekli ? nesneController.text.trim() : null,
-                  siraIndeksi: rutin.hareketler.length,
-                );
-
-                final guncelHareketler = [...rutin.hareketler, yeniHareket];
-                final guncelRutin = rutin.kopyala(hareketler: guncelHareketler);
-                await ref.read(topluRutinKontrolcusuSaglayici).rutinGuncelle(guncelRutin);
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: birincil,
-                foregroundColor: birincilMetin,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              child: const Text('Ekle', style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-          ],
-        ),
-      ),
+  Future<void> _yeniGorevEkle(BuildContext context, WidgetRef ref) async {
+    final yeniHareket = await GorevEkleDuzenleDialogu.goster(
+      context,
+      siraIndeksi: rutin.hareketler.length,
     );
-  }
+    if (yeniHareket == null) return;
 
-  void _yarisBaslatDialogu(BuildContext context, WidgetRef ref) {
-    final baslikController = TextEditingController(text: '10 Günlük Meydan Okuma');
-    int gun = 10;
-
-    final birincil = UygulamaRenkleri.birincil(context);
-    final birincilMetin = UygulamaRenkleri.birincilUzeriMetin(context);
-    final kartZemin = UygulamaRenkleri.kartZemini(context);
-    final metinBirincil = UygulamaRenkleri.metinBirincil(context);
-    final metinIkincil = UygulamaRenkleri.metinIkincil(context);
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: kartZemin,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            Icon(Icons.emoji_events_outlined, color: birincil),
-            const SizedBox(width: 8),
-            Text(
-              'Yeni Süreli Yarış Başlat 🏁',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: metinBirincil),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: baslikController,
-              style: TextStyle(color: metinBirincil),
-              decoration: const InputDecoration(labelText: 'Yarış Başlığı'),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<int>(
-              initialValue: gun,
-              dropdownColor: kartZemin,
-              style: TextStyle(color: metinBirincil),
-              decoration: const InputDecoration(labelText: 'Yarış Süresi'),
-              items: [
-                DropdownMenuItem(value: 7, child: Text('7 Günlük Sprint', style: TextStyle(color: metinBirincil))),
-                DropdownMenuItem(value: 10, child: Text('10 Günlük Yarış (Önerilen)', style: TextStyle(color: metinBirincil))),
-                DropdownMenuItem(value: 14, child: Text('14 Günlük Lig', style: TextStyle(color: metinBirincil))),
-                DropdownMenuItem(value: 30, child: Text('30 Günlük Maraton', style: TextStyle(color: metinBirincil))),
-              ],
-              onChanged: (v) => gun = v ?? 10,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Vazgeç', style: TextStyle(color: metinIkincil)),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await ref.read(rutinYarisKontrolcusuSaglayici).yarisBaslat(
-                    rutinId: rutin.id,
-                    baslik: baslikController.text.trim(),
-                    gunSayisi: gun,
-                    hedefPuan: 500,
-                  );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: birincil,
-              foregroundColor: birincilMetin,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            child: const Text('Başlat 🚀', style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
+    final guncelHareketler = [...rutin.hareketler, yeniHareket];
+    final guncelRutin = rutin.kopyala(hareketler: guncelHareketler);
+    await ref.read(topluRutinKontrolcusuSaglayici).rutinGuncelle(guncelRutin);
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final uid = ref.watch(mevcutKullaniciIdSaglayici).value ?? '';
+    final uyeler = ref.watch(rutinUyeleriSaglayici(rutin.id)).value ?? [];
+    final lider = RutinYarisKontrolcusu.canliLideriBul(uyeler);
+
     final hareketler = rutin.hareketler;
     final yoneticiMi = rutin.yoneticiIdleri.contains(uid) ||
         rutin.kurucuKullaniciId == uid ||
@@ -227,13 +67,19 @@ class RutinGorevlerEkrani extends ConsumerWidget {
     final metinIkincil = UygulamaRenkleri.metinIkincil(context);
     final basari = UygulamaRenkleri.basariRengi(context);
 
+    // Tamamlayan üye isimlerini hızlı eşleştirmek için harita
+    final uyeAdHaritasi = {for (final u in uyeler) u.kullaniciId: u.gorunenAd};
+
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 12),
       children: [
-        // Canlı Yarış Panosu
+        // Canlı Yarış Panosu (Canlı Lider + Sekme Geçişi)
         CanliYarisCubugu(
           yarisVerisi: rutin.aktifYaris,
-          onYarisBaslatTiklandi: () => _yarisBaslatDialogu(context, ref),
+          liderAdi: lider?.gorunenAd,
+          liderPuani: lider?.yarisPuani,
+          onYarisBaslatTiklandi: () => YarisBaslatmaDialogu.goster(context, rutinId: rutin.id),
+          onLiderligeGitTiklandi: onLiderligeGit,
         ),
 
         const SizedBox(height: 8),
@@ -253,7 +99,7 @@ class RutinGorevlerEkrani extends ConsumerWidget {
               ),
               if (gorevEkleyebilirMi)
                 TextButton.icon(
-                  onPressed: () => _yeniGorevEkleDialogu(context, ref),
+                  onPressed: () => _yeniGorevEkle(context, ref),
                   icon: Icon(Icons.add_circle_outline, size: 17, color: birincil),
                   label: Text(
                     'Görev Ekle',
@@ -276,59 +122,125 @@ class RutinGorevlerEkrani extends ConsumerWidget {
           )
         else
           ...hareketler.map((hareket) {
-            final yapildiMi = hareket.bugunTamamlayanUyeIdleri.contains(uid);
+            final bugunYapanIds = hareket.bugunTamamlayanlar();
+            final yapildiMi = bugunYapanIds.contains(uid);
 
             return Card(
               color: kartZemin,
               margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: yapildiMi
-                      ? basari.withValues(alpha: 0.15)
-                      : birincil.withValues(alpha: 0.14),
-                  child: yapildiMi
-                      ? Icon(Icons.check, color: basari)
-                      : Icon(
-                          hareket.nesneGerektirirMi
-                              ? Icons.inventory_2_outlined
-                              : Icons.fitness_center,
-                          color: birincil,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        CircleAvatar(
+                          backgroundColor: yapildiMi
+                              ? basari.withValues(alpha: 0.15)
+                              : birincil.withValues(alpha: 0.14),
+                          child: yapildiMi
+                              ? Icon(Icons.check, color: basari)
+                              : Icon(
+                                  hareket.nesneGerektirirMi
+                                      ? Icons.inventory_2_outlined
+                                      : (hareket.kanitZorunluMu ? Icons.fitness_center : Icons.bolt),
+                                  color: birincil,
+                                ),
                         ),
-                ),
-                title: Text(
-                  hareket.baslik,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: yapildiMi ? metinIkincil : metinBirincil,
-                    decoration: yapildiMi ? TextDecoration.lineThrough : null,
-                  ),
-                ),
-                subtitle: Text(
-                  '${hareket.puan} Puan ${hareket.nesneGerektirirMi && hareket.beklenenNesneAdi != null ? '• 📦 ${hareket.beklenenNesneAdi}' : ''}',
-                  style: TextStyle(fontSize: 12, color: metinIkincil),
-                ),
-                trailing: yapildiMi
-                    ? Chip(
-                        label: Text(
-                          'Tamam ✅',
-                          style: TextStyle(color: basari, fontSize: 11, fontWeight: FontWeight.bold),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                hareket.baslik,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: yapildiMi ? metinIkincil : metinBirincil,
+                                  decoration: yapildiMi ? TextDecoration.lineThrough : null,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${hareket.hedefDeger != null ? '${hareket.hedefDeger} ${hareket.tur == 'sureli' ? 'Sn' : 'Tekrar'} • ' : ''}+${hareket.puan} Puan ${hareket.nesneGerektirirMi && hareket.beklenenNesneAdi != null ? '• 📦 ${hareket.beklenenNesneAdi}' : ''}',
+                                style: TextStyle(fontSize: 12, color: metinIkincil),
+                              ),
+                            ],
+                          ),
                         ),
-                        backgroundColor: basari.withValues(alpha: 0.12),
-                        side: BorderSide(color: basari.withValues(alpha: 0.25)),
-                      )
-                    : ElevatedButton.icon(
-                        onPressed: () => _kameraAc(context, hareket),
-                        icon: const Icon(Icons.camera_alt, size: 14),
-                        label: const Text('Kanıtla'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: birincil,
-                          foregroundColor: birincilMetin,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                        ),
+                        const SizedBox(width: 8),
+                        if (yapildiMi)
+                          Chip(
+                            label: Text(
+                              'Tamam ✅',
+                              style: TextStyle(color: basari, fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
+                            backgroundColor: basari.withValues(alpha: 0.12),
+                            side: BorderSide(color: basari.withValues(alpha: 0.25)),
+                          )
+                        else if (hareket.kanitZorunluMu)
+                          ElevatedButton.icon(
+                            onPressed: () => _kameraAc(context, hareket),
+                            icon: const Icon(Icons.camera_alt, size: 14),
+                            label: const Text('Kanıtla'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: birincil,
+                              foregroundColor: birincilMetin,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                            ),
+                          )
+                        else
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              ref.read(topluRutinKontrolcusuSaglayici).hareketTamamla(
+                                    rutinId: rutin.id,
+                                    hareketId: hareket.id,
+                                    puan: hareket.puan,
+                                  );
+                            },
+                            icon: Icon(Icons.check_circle_outline, size: 15, color: birincil),
+                            label: Text('Yaptım', style: TextStyle(color: birincil, fontSize: 12, fontWeight: FontWeight.bold)),
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(color: birincil.withValues(alpha: 0.5)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                          ),
+                      ],
+                    ),
+                    // Bugün tamamlayan üye avatarları
+                    if (bugunYapanIds.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: bugunYapanIds.map((id) {
+                          final ad = uyeAdHaritasi[id] ?? (id == uid ? 'Sen' : 'Üye');
+                          final basHarf = ad.isNotEmpty ? ad[0].toUpperCase() : 'Ü';
+                          return Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: basari.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: basari.withValues(alpha: 0.25)),
+                            ),
+                            child: Text(
+                              '$basHarf ✓ @$ad',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: basari,
+                              ),
+                            ),
+                          );
+                        }).toList(),
                       ),
+                    ],
+                  ],
+                ),
               ),
             );
           }),

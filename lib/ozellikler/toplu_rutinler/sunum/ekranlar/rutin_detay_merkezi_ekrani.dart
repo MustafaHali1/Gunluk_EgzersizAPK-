@@ -5,7 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../cekirdek/tema/uygulama_renkleri.dart';
 import '../../alan/toplu_rutin_modeli.dart';
+import '../kontrolculer/bildirim_koordinatoru.dart';
 import '../kontrolculer/grup_kontrolcusu.dart';
+import '../kontrolculer/grup_sohbet_kontrolcusu.dart';
+import '../kontrolculer/rutin_yaris_kontrolcusu.dart';
 import 'rutin_gorevler_ekrani.dart';
 import 'rutin_kanitlar_ekrani.dart';
 import 'rutin_sohbet_ekrani.dart';
@@ -65,12 +68,41 @@ class _RutinDetayMerkeziEkraniState extends ConsumerState<RutinDetayMerkeziEkran
     }
   }
 
+  void _liderligeGit() {
+    _sekmeDenetleyici.animateTo(3);
+  }
+
   @override
   Widget build(BuildContext context) {
     final seciliRutin = ref.watch(seciliTopluRutinSaglayici);
     if (seciliRutin != null && seciliRutin.id == _aktifRutin.id) {
       _aktifRutin = seciliRutin;
     }
+
+    // Süresi dolan yarışı otomatik kontrol et ve kupa ödülünü ver
+    final uyeler = ref.watch(rutinUyeleriSaglayici(_aktifRutin.id)).value ?? [];
+    if (_aktifRutin.aktifYaris != null &&
+        RutinYarisKontrolcusu.aktifYarisSuresiDolduMu(_aktifRutin.aktifYaris) &&
+        uyeler.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.read(rutinYarisKontrolcusuSaglayici).yarisiKontrolEtVeBitir(
+              rutin: _aktifRutin,
+              uyeler: uyeler,
+            );
+      });
+    }
+
+    // Canlı mesaj/kanıt bildirim koordinatörünü besle
+    final uid = ref.watch(mevcutKullaniciIdSaglayici).value ?? '';
+    ref.listen(rutinMesajlariSaglayici(_aktifRutin.id), (_, sonraki) {
+      if (sonraki.hasValue && uid.isNotEmpty) {
+        ref.read(bildirimKoordinatoruSaglayici).yeniOlayBildirimiKontrolEt(
+              rutin: _aktifRutin,
+              mesajlar: sonraki.value!,
+              mevcutKullaniciId: uid,
+            );
+      }
+    });
 
     final birincil = UygulamaRenkleri.birincil(context);
     final metinBirincil = UygulamaRenkleri.metinBirincil(context);
@@ -146,13 +178,19 @@ class _RutinDetayMerkeziEkraniState extends ConsumerState<RutinDetayMerkeziEkran
         controller: _sekmeDenetleyici,
         children: [
           // 1. AYRI EKRAN: GÖREVLER
-          RutinGorevlerEkrani(rutin: _aktifRutin),
+          RutinGorevlerEkrani(
+            rutin: _aktifRutin,
+            onLiderligeGit: _liderligeGit,
+          ),
 
           // 2. AYRI EKRAN: KANITLAR
           RutinKanitlarEkrani(rutin: _aktifRutin),
 
           // 3. AYRI EKRAN: SOHBET
-          RutinSohbetEkrani(rutin: _aktifRutin),
+          RutinSohbetEkrani(
+            rutin: _aktifRutin,
+            onLiderligeGit: _liderligeGit,
+          ),
 
           // 4. AYRI EKRAN: LİDERLİK
           RutinLiderlikEkrani(rutin: _aktifRutin),
