@@ -2,13 +2,13 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../cekirdek/bildirim_sistemi/sunum/bilesenler/bildirim_kutusu_sayfasi.dart';
 import '../../../../cekirdek/tema/uygulama_renkleri.dart';
 import '../../alan/kullanici_profili_modeli.dart';
 import '../../alan/rutin_hareketi_modeli.dart';
 import '../bilesenler/kullanici_adi_secme_dialogu.dart';
 import '../bilesenler/rutin_akordiyon_karti.dart';
 import '../bilesenler/rutin_olusturma_formu.dart';
-import '../kontrolculer/bildirim_koordinatoru.dart';
 import '../kontrolculer/grup_kontrolcusu.dart';
 import '../kontrolculer/kullanici_profil_kontrolcusu.dart';
 import 'kanit_kamera_ekrani.dart';
@@ -214,6 +214,7 @@ class _TopluRutinlerAnaEkraniState extends ConsumerState<TopluRutinlerAnaEkrani>
           style: TextStyle(fontWeight: FontWeight.bold, color: metinBirincil),
         ),
         actions: [
+          const BildirimZiliButonu(),
           // Kullanıcı Adı ve Profil Rozeti
           InkWell(
             onTap: () => KullaniciAdiSecmeDialogu.goster(context, zorunluMu: false, mevcutAd: kullaniciAdi),
@@ -249,15 +250,6 @@ class _TopluRutinlerAnaEkraniState extends ConsumerState<TopluRutinlerAnaEkrani>
       ),
       body: rutinlerAsync.when(
         data: (rutinler) {
-          if (uid.isNotEmpty) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              ref.read(bildirimKoordinatoruSaglayici).gunlukHatirlaticilariSenkronizeEt(
-                    rutinler: rutinler,
-                    kullaniciId: uid,
-                  );
-            });
-          }
-
           if (rutinler.isEmpty) {
             return _bosDurumEkrani(
               birincil: birincil,

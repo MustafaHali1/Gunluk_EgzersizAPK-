@@ -3,11 +3,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../cekirdek/bildirim_sistemi/sunum/bildirim_merkezi_kontrolcusu.dart';
 import '../../../../cekirdek/tema/uygulama_renkleri.dart';
 import '../../alan/toplu_rutin_modeli.dart';
-import '../kontrolculer/bildirim_koordinatoru.dart';
 import '../kontrolculer/grup_kontrolcusu.dart';
-import '../kontrolculer/grup_sohbet_kontrolcusu.dart';
 import '../kontrolculer/rutin_yaris_kontrolcusu.dart';
 import 'rutin_gorevler_ekrani.dart';
 import 'rutin_kanitlar_ekrani.dart';
@@ -40,6 +39,18 @@ class _RutinDetayMerkeziEkraniState extends ConsumerState<RutinDetayMerkeziEkran
     _aktifRutin = widget.rutin;
     _sekmeDenetleyici = TabController(length: 4, vsync: this);
     _yerelOnbellekYukle();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(bildirimMotoruSaglayici).aktifRutinAyarla(_aktifRutin.id);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    ref.read(bildirimMotoruSaglayici).aktifRutinAyarla(null);
+    _sekmeDenetleyici.dispose();
+    super.dispose();
   }
 
   Future<void> _yerelOnbellekYukle() async {
@@ -48,12 +59,6 @@ class _RutinDetayMerkeziEkraniState extends ConsumerState<RutinDetayMerkeziEkran
     if (yerel != null && mounted) {
       setState(() => _aktifRutin = yerel);
     }
-  }
-
-  @override
-  void dispose() {
-    _sekmeDenetleyici.dispose();
-    super.dispose();
   }
 
   Future<void> _ayarlariAc(TopluRutinModeli mevcutRutin) async {
@@ -96,18 +101,6 @@ class _RutinDetayMerkeziEkraniState extends ConsumerState<RutinDetayMerkeziEkran
             );
       });
     }
-
-    // Canlı mesaj/kanıt bildirim koordinatörünü besle
-    final uid = ref.watch(mevcutKullaniciIdSaglayici).value ?? '';
-    ref.listen(rutinMesajlariSaglayici(_aktifRutin.id), (_, sonraki) {
-      if (sonraki.hasValue && uid.isNotEmpty) {
-        ref.read(bildirimKoordinatoruSaglayici).yeniOlayBildirimiKontrolEt(
-              rutin: _aktifRutin,
-              mesajlar: sonraki.value!,
-              mevcutKullaniciId: uid,
-            );
-      }
-    });
 
     final birincil = UygulamaRenkleri.birincil(context);
     final metinBirincil = UygulamaRenkleri.metinBirincil(context);

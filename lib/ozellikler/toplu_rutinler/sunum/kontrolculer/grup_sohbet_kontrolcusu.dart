@@ -1,8 +1,11 @@
 // lib/ozellikler/toplu_rutinler/sunum/kontrolculer/grup_sohbet_kontrolcusu.dart
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../cekirdek/bildirim_sistemi/alan/bildirim_olayi_modeli.dart';
+import '../../../../cekirdek/bildirim_sistemi/veri/sunucu_push_tetikleyici.dart';
 import '../../alan/grup_mesaj_modeli.dart';
 import '../../veri/firestore_grup_servisi.dart';
+import 'grup_kontrolcusu.dart';
 import 'kullanici_profil_kontrolcusu.dart';
 
 /// Belirli bir rutinin canlı mesaj akışını sağlayan StreamProvider (Offline Persistence açık)
@@ -41,11 +44,31 @@ class GrupSohbetKontrolcusu {
 
     final profil = _ref.read(aktifKullaniciProfiliSaglayici).value;
     final ad = gonderenAdi ?? profil?.kullaniciAdi ?? 'Kullanıcı';
+    final uid = gonderenId ??
+        _ref.read(mevcutKullaniciIdSaglayici).value ??
+        await _servis.mevcutKullaniciKimligiAl();
 
     await _servis.mesajGonder(
       rutinId: hedefId,
       metin: temizMetin,
       gonderenAdi: ad,
+    );
+
+    final rutinler = _ref.read(kullaniciRutinleriSaglayici).value ?? [];
+    final rutinAdi = rutinler
+            .where((r) => r.id == hedefId)
+            .map((r) => r.baslik)
+            .firstOrNull ??
+        'Toplu Rutin';
+
+    SunucuPushTetikleyici.olayGonder(
+      tur: BildirimTuru.sohbetMesaji,
+      rutinId: hedefId,
+      rutinAdi: rutinAdi,
+      gonderenId: uid,
+      gonderenAdi: ad,
+      icerik: '@$ad: $temizMetin',
+      hedefSekme: 'sohbet',
     );
   }
 
@@ -61,6 +84,24 @@ class GrupSohbetKontrolcusu {
       mesajId: mesajId,
       emoji: emoji,
       kullaniciId: uid,
+    );
+    final profil = _ref.read(aktifKullaniciProfiliSaglayici).value;
+    final ad = profil?.kullaniciAdi ?? 'Kullanıcı';
+    final rutinler = _ref.read(kullaniciRutinleriSaglayici).value ?? [];
+    final rutinAdi = rutinler
+            .where((r) => r.id == grupId)
+            .map((r) => r.baslik)
+            .firstOrNull ??
+        'Toplu Rutin';
+
+    SunucuPushTetikleyici.olayGonder(
+      tur: BildirimTuru.tepki,
+      rutinId: grupId,
+      rutinAdi: rutinAdi,
+      gonderenId: uid,
+      gonderenAdi: ad,
+      icerik: '@$ad mesajına $emoji tepkisi verdi',
+      hedefSekme: 'sohbet',
     );
   }
 

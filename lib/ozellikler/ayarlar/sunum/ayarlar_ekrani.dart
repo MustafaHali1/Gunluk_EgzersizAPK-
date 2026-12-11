@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../cekirdek/ayarlar/uygulama_tercihleri_servisi.dart';
+import '../../../cekirdek/bildirim_sistemi/sunum/bilesenler/bildirim_tercihleri_bolumu.dart';
 import '../../../cekirdek/bilesenler/guvenli_onay_dialogu.dart';
 import '../../../cekirdek/sabitler/uygulama_sabitleri.dart' show UygulamaSabitleri;
 import '../../../cekirdek/tema/uygulama_renkleri.dart';
@@ -242,6 +243,10 @@ class AyarlarEkrani extends ConsumerWidget {
                   ],
                 ),
                 onTap: () => _ertelemeSuresiSec(context, ref, ertelemeDk),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                child: BildirimTercihleriBolumu(),
               ),
               Divider(height: 1, indent: 56, color: kenarlik),
               ListTile(

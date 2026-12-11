@@ -10,8 +10,10 @@ import 'cekirdek/tema/uygulama_temasi.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'cekirdek/yonlendirme/uygulama_rotasi.dart';
 import 'firebase_options.dart';
+import 'cekirdek/bildirim_sistemi/sunum/bildirim_merkezi_kontrolcusu.dart';
 import 'ozellikler/ayarlar/sunum/ayarlar_kontrolcusu.dart';
 import 'ozellikler/tanitim/sunum/tanitim_kontrolcusu.dart';
+import 'ozellikler/toplu_rutinler/sunum/kontrolculer/grup_kontrolcusu.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -86,6 +88,13 @@ class _GunlukEgzersizUygulamasiDurumu
           ref
               .read(ayarlarKontrolcusuSaglayici.notifier)
               .uygulamaAcilisindaBildirimleriEsitle();
+          final uid = ref.read(mevcutKullaniciIdSaglayici).value ?? '';
+          if (uid.isNotEmpty) {
+            ref.read(bildirimMotoruSaglayici).baslat(
+                  kullaniciId: uid,
+                  router: ref.read(uygulamaRotasiSaglayici),
+                );
+          }
         }
       });
     }
@@ -94,6 +103,17 @@ class _GunlukEgzersizUygulamasiDurumu
   @override
   Widget build(BuildContext context) {
     final rota = ref.watch(uygulamaRotasiSaglayici);
+    if (widget.bildirimEsitlemesiniCalistir) {
+      ref.listen(mevcutKullaniciIdSaglayici, (_, sonraki) {
+        final uid = sonraki.value ?? '';
+        if (uid.isNotEmpty) {
+          ref.read(bildirimMotoruSaglayici).baslat(
+                kullaniciId: uid,
+                router: rota,
+              );
+        }
+      });
+    }
     final temaModu = ref.watch(temaModuKontrolcusuSaglayici);
 
     return MaterialApp.router(

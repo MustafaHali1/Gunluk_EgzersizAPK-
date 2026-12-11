@@ -3,6 +3,11 @@
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:gunluk_egzersiz/cekirdek/bildirim_sistemi/alan/bildirim_olayi_modeli.dart';
+import 'package:gunluk_egzersiz/cekirdek/bildirim_sistemi/alan/bildirim_tercihi_modeli.dart';
+import 'package:gunluk_egzersiz/cekirdek/bildirim_sistemi/veri/bildirim_motoru.dart';
+import 'package:gunluk_egzersiz/cekirdek/bildirim_sistemi/veri/eski_bildirim_temizleyici.dart';
 import 'package:gunluk_egzersiz/ozellikler/toplu_rutinler/alan/kanit_jesti.dart';
 import 'package:gunluk_egzersiz/ozellikler/toplu_rutinler/alan/kullanici_profili_modeli.dart';
 import 'package:gunluk_egzersiz/ozellikler/toplu_rutinler/alan/rutin_hareketi_modeli.dart';
@@ -10,7 +15,6 @@ import 'package:gunluk_egzersiz/ozellikler/toplu_rutinler/alan/toplu_rutin_model
 import 'package:gunluk_egzersiz/ozellikler/toplu_rutinler/alan/grup_mesaj_modeli.dart';
 import 'package:gunluk_egzersiz/ozellikler/toplu_rutinler/alan/grup_uyesi_modeli.dart';
 import 'package:gunluk_egzersiz/ozellikler/toplu_rutinler/veri/gorsel_sikistirma_servisi.dart';
-import 'package:gunluk_egzersiz/ozellikler/toplu_rutinler/veri/yerel_bildirim_servisi.dart';
 import 'package:gunluk_egzersiz/ozellikler/toplu_rutinler/sunum/kontrolculer/rutin_yaris_kontrolcusu.dart';
 
 void main() {
@@ -149,12 +153,6 @@ void main() {
       expect(RutinYarisKontrolcusu.aktifYarisSuresiDolduMu(bitenYaris, DateTime(2026, 12, 5)), true);
     });
 
-    test('YerelBildirimServisi gece sessizliği 22:00-08:00 aralığını doğru tespit etmelidir', () {
-      expect(YerelBildirimServisi.geceSessizligindeMi(DateTime(2026, 12, 5, 23, 30)), true);
-      expect(YerelBildirimServisi.geceSessizligindeMi(DateTime(2026, 12, 5, 6, 15)), true);
-      expect(YerelBildirimServisi.geceSessizligindeMi(DateTime(2026, 12, 5, 14, 0)), false);
-    });
-
     test('GorselSikistirmaServisi büyük görseli 512px genişliğe ve düşük boyuta sıkıştırmalıdır', () async {
       final buyukResim = img.Image(width: 1600, height: 1200);
       img.fill(buyukResim, color: img.ColorRgb8(40, 180, 120));
@@ -169,6 +167,87 @@ void main() {
 
       final veriUri = await GorselSikistirmaServisi.base64VeriUriUret(hamBaytlar);
       expect(veriUri.startsWith('data:image/jpeg;base64,'), true);
+    });
+
+    test('BildirimTercihiModeli kanal, gece sessizliği ve rutin sessizliğini doğru filtrelemelidir', () {
+      final tercih = BildirimTercihiModeli(
+        kanalSohbetAcik: true,
+        kanalYarisAcik: false,
+        geceSessizligiAcik: true,
+        sessizRutinler: {
+          'r_suresiz': 'suresiz',
+          'r_sureli': DateTime(2026, 12, 10, 18, 0).toIso8601String(),
+        },
+      );
+
+      // Gece 23:30 sessiz
+      expect(
+        BildirimMotoru.shouldNotify(
+          tercih: tercih,
+          tur: BildirimTuru.sohbetMesaji,
+          rutinId: 'r_normal',
+          zaman: DateTime(2026, 12, 10, 23, 30),
+        ),
+        false,
+      );
+
+      // Gündüz 14:00 normal rutin açık, kapalı kanal (yarış) kapalı
+      expect(
+        BildirimMotoru.shouldNotify(
+          tercih: tercih,
+          tur: BildirimTuru.sohbetMesaji,
+          rutinId: 'r_normal',
+          zaman: DateTime(2026, 12, 10, 14, 0),
+        ),
+        true,
+      );
+      expect(
+        BildirimMotoru.shouldNotify(
+          tercih: tercih,
+          tur: BildirimTuru.yarisDuyurusu,
+          rutinId: 'r_normal',
+          zaman: DateTime(2026, 12, 10, 14, 0),
+        ),
+        false,
+      );
+
+      // Süresiz ve süreli sessiz rutinler kapalı
+      expect(
+        BildirimMotoru.shouldNotify(
+          tercih: tercih,
+          tur: BildirimTuru.sohbetMesaji,
+          rutinId: 'r_suresiz',
+          zaman: DateTime(2026, 12, 10, 14, 0),
+        ),
+        false,
+      );
+      expect(
+        BildirimMotoru.shouldNotify(
+          tercih: tercih,
+          tur: BildirimTuru.sohbetMesaji,
+          rutinId: 'r_sureli',
+          zaman: DateTime(2026, 12, 10, 14, 0),
+        ),
+        false,
+      );
+    });
+
+    test('EskiBildirimTemizleyici eski SharedPreferences anahtarlarını tamamen silmelidir', () async {
+      SharedPreferences.setMockInitialValues({
+        'rutin_sessiz_bitis_r1': '2026-12-01T00:00:00',
+        'rutin_suresiz_sessiz_r2': true,
+        'diger_ayar': 'korunmali',
+      });
+      final prefs = await SharedPreferences.getInstance();
+
+      await EskiBildirimTemizleyici.calistir(
+        kullaniciId: '',
+        tercihler: prefs,
+      );
+
+      expect(prefs.containsKey('rutin_sessiz_bitis_r1'), false);
+      expect(prefs.containsKey('rutin_suresiz_sessiz_r2'), false);
+      expect(prefs.getString('diger_ayar'), 'korunmali');
     });
   });
 }

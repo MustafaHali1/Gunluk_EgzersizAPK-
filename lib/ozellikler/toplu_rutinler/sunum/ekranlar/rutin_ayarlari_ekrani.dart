@@ -3,12 +3,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../cekirdek/bildirim_sistemi/sunum/bildirim_merkezi_kontrolcusu.dart';
+import '../../../../cekirdek/bildirim_sistemi/sunum/bilesenler/bildirim_tercihleri_bolumu.dart';
 import '../../../../cekirdek/bilesenler/guvenli_onay_dialogu.dart';
 import '../../../../cekirdek/tema/uygulama_renkleri.dart';
 import '../../alan/rutin_hareketi_modeli.dart';
 import '../../alan/toplu_rutin_modeli.dart';
-import '../../veri/rutin_bildirim_ayarlari_servisi.dart';
-import '../bilesenler/bildirim_sessize_alma_dialogu.dart';
 import '../bilesenler/gorev_ekle_duzenle_dialogu.dart';
 import '../kontrolculer/grup_kontrolcusu.dart';
 
@@ -30,8 +30,6 @@ class RutinAyarlariEkrani extends ConsumerStatefulWidget {
 class _RutinAyarlariEkraniState extends ConsumerState<RutinAyarlariEkrani> {
   late TopluRutinModeli _aktifRutin;
   late bool _yalnizcaYoneticiHareket;
-  String _sessizDurumu = 'Kontrol ediliyor...';
-  bool _suAnSessizde = false;
 
   @override
   void initState() {
@@ -39,7 +37,6 @@ class _RutinAyarlariEkraniState extends ConsumerState<RutinAyarlariEkrani> {
     _aktifRutin = widget.rutin;
     _yalnizcaYoneticiHareket = _aktifRutin.yalnizcaYoneticiHareketEkleyebilir;
     _yerelOnbellekKontrolEt();
-    _sessizDurumunuYukle();
   }
 
   Future<void> _yerelOnbellekKontrolEt() async {
@@ -49,17 +46,6 @@ class _RutinAyarlariEkraniState extends ConsumerState<RutinAyarlariEkrani> {
       setState(() {
         _aktifRutin = yerel;
         _yalnizcaYoneticiHareket = yerel.yalnizcaYoneticiHareketEkleyebilir;
-      });
-    }
-  }
-
-  Future<void> _sessizDurumunuYukle() async {
-    final servis = ref.read(rutinBildirimAyarlariServisiSaglayici);
-    final (sessizde, aciklama) = await servis.sessizDurumunuGetir(_aktifRutin.id);
-    if (mounted) {
-      setState(() {
-        _suAnSessizde = sessizde;
-        _sessizDurumu = aciklama;
       });
     }
   }
@@ -515,35 +501,42 @@ class _RutinAyarlariEkraniState extends ConsumerState<RutinAyarlariEkrani> {
 
             Divider(color: kenarlik),
 
-            // 3. BİLDİRİMLERİ SESSİZE AL
-            ListTile(
-              leading: Icon(
-                _suAnSessizde ? Icons.notifications_off : Icons.notifications_none,
-                color: _suAnSessizde ? tehlike : birincil,
-              ),
-              title: Text(
-                'Bildirimleri Sessize Al',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: metinBirincil,
-                  fontSize: 14,
-                ),
-              ),
-              subtitle: Text(
-                _sessizDurumu,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: _suAnSessizde ? tehlike : metinIkincil,
-                ),
-              ),
-              trailing: Icon(Icons.chevron_right, color: metinIkincil),
-              onTap: () {
-                BildirimSessizeAlmaDialogu.goster(
-                  context,
-                  rutinId: _aktifRutin.id,
-                  suAnSessizde: _suAnSessizde,
-                  servis: ref.read(rutinBildirimAyarlariServisiSaglayici),
-                  onGuncellendi: _sessizDurumunuYukle,
+            // 3. BİLDİRİMLERİ SESSİZE AL (MERKEZİ SİSTEM)
+            Builder(
+              builder: (ctx) {
+                final tercih = ref.watch(bildirimTercihiKontrolcusuSaglayici).value;
+                final (suAnSessizde, sessizDurumu) =
+                    tercih?.rutinSessizDurumu(_aktifRutin.id) ??
+                        (false, 'Açık (Tüm bildirimler iletiliyor)');
+                return ListTile(
+                  leading: Icon(
+                    suAnSessizde
+                        ? Icons.notifications_off
+                        : Icons.notifications_none,
+                    color: suAnSessizde ? tehlike : birincil,
+                  ),
+                  title: Text(
+                    'Bildirimleri Sessize Al',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: metinBirincil,
+                      fontSize: 14,
+                    ),
+                  ),
+                  subtitle: Text(
+                    sessizDurumu,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: suAnSessizde ? tehlike : metinIkincil,
+                    ),
+                  ),
+                  trailing: Icon(Icons.chevron_right, color: metinIkincil),
+                  onTap: () => RutinSessizeAlDialogu.goster(
+                    ctx,
+                    ref,
+                    rutinId: _aktifRutin.id,
+                    suAnSessizde: suAnSessizde,
+                  ),
                 );
               },
             ),
